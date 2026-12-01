@@ -915,10 +915,10 @@ public partial class MainPage : ContentPage
 #else
     if (ClientToggle)
     {
-      stopGesture.Tapped += async (sender, args) =>
+      stopGesture.Tapped += async (_, _) =>
       {
         _stopPressed.TrySetResult();
-        return await _soundboardClient.SendCommandAsync("STOP");
+        await _soundboardClient.SendCommandAsync("STOP");
       };
     }
     else
@@ -1015,8 +1015,8 @@ public partial class MainPage : ContentPage
           if (playLabel == null || originalText == null) return;
           try
           {
-            _eventTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            Task stopTask = _eventTcs.Task;
+            _stopPressed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task stopTask = _stopPressed.Task;
             Task timeout = Task.Delay(5000);
             MainThread.BeginInvokeOnMainThread(() => playLabel.Text = "Playing");
             await Task.WhenAny(stopTask, timeout);
