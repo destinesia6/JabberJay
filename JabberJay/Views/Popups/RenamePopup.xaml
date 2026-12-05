@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 <toolkit:Popup
-    x:Class="JabberJay.RenamePopup"
+    x:Class="JabberJay.Views.Popups.RenamePopup"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+    xmlns:helpers="clr-namespace:JabberJay.Helpers"
     Color="Transparent"
     Size="200, 120">
     <Frame Padding="0" BackgroundColor="#19004a" CornerRadius="15">
@@ -22,6 +23,10 @@
                             StrokeShape="{RoundRectangle CornerRadius=10}"
                             Grid.Column="0"
                             Margin="0, 0, 10, 0">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{StaticResource CancelButtonColor}"
+                                                          HoverColor="{StaticResource CancelButtonHoverColor}" />
+                        </Border.Behaviors>
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Tapped="CancelButton_Clicked" />
                         </Border.GestureRecognizers>
@@ -34,6 +39,10 @@
                             StrokeShape="{RoundRectangle CornerRadius=10}"
                             Grid.Column="1"
                             Margin="10, 0, 2, 0">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{StaticResource ConfirmButtonColor}"
+                                                          HoverColor="{StaticResource ConfirmButtonHoverColor}" />
+                        </Border.Behaviors>
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Tapped="OkButton_Clicked" />
                         </Border.GestureRecognizers>

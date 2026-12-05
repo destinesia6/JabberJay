@@ -3,10 +3,13 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 
-public class SoundboardServer
+namespace JabberJay.Platforms.Windows;
+
+public class SoundboardServer : IDisposable
 {
+    private readonly object _syncLock = new();
     private TcpListener? _listener;
-    private CancellationTokenSource _cancellationTokenSource;
+    private CancellationTokenSource? _cancellationTokenSource;
     public Action<string>? PlaySoundAction;
     public Action? StopSoundAction;
     private readonly Func<List<string>> _getSoundFilesAction;
@@ -14,25 +17,46 @@ public class SoundboardServer
     public SoundboardServer(Func<List<string>> getSoundFilesAction)
     {
         _getSoundFilesAction = getSoundFilesAction;
-        _cancellationTokenSource = new CancellationTokenSource();
     }
 
     public async Task StartAsync(int port = 5000)
     {
+        CancellationTokenSource cts;
+        TcpListener listener;
+        lock (_syncLock)
+        {
+            if (_cancellationTokenSource != null)
+            {
+                try
+                {
+                    _cancellationTokenSource.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+                _cancellationTokenSource.Dispose();
+            }
+
+            cts = new CancellationTokenSource();
+            _cancellationTokenSource = cts;
+            listener = new TcpListener(IPAddress.Any, port);
+            _listener = listener;
+        }
+
+        CancellationToken token = cts.Token;
+
         try
         {
-            _cancellationTokenSource = new CancellationTokenSource();
-            _listener = new TcpListener(IPAddress.Any, port);
-            _listener.Start();
+            listener.Start();
             Console.WriteLine($"Server started. Listening on port {port}...");
 
-            while (!_cancellationTokenSource.Token.IsCancellationRequested)
+            while (!token.IsCancellationRequested)
             {
-                TcpClient client = await _listener.AcceptTcpClientAsync(_cancellationTokenSource.Token);
+                TcpClient client = await listener.AcceptTcpClientAsync(token);
                 Console.WriteLine("Client connected.");
-                
+
                 // Process client connection without blocking new connections
-                _ = HandleClientAsync(client);
+                _ = HandleClientAsync(client, token);
             }
         }
         catch (OperationCanceledException)
@@ -45,11 +69,11 @@ public class SoundboardServer
         }
         finally
         {
-            _listener?.Stop();
+            listener.Stop();
         }
     }
 
-    private async Task HandleClientAsync(TcpClient client)
+    private async Task HandleClientAsync(TcpClient client, CancellationToken token)
     {
         try
         {
@@ -57,9 +81,9 @@ public class SoundboardServer
             using var reader = new StreamReader(stream, Encoding.UTF8);
             using var writer = new StreamWriter(stream, Encoding.UTF8) { AutoFlush = true };
 
-            while (client.Connected && !_cancellationTokenSource.Token.IsCancellationRequested)
+            while (client.Connected && !token.IsCancellationRequested)
             {
-                string? receivedCommand = await reader.ReadLineAsync(_cancellationTokenSource.Token);
+                string? receivedCommand = await reader.ReadLineAsync(token);
                 if (receivedCommand == null)
                 {
                     Console.WriteLine("Client disconnected.");
@@ -73,7 +97,7 @@ public class SoundboardServer
                 {
                     var soundFiles = _getSoundFilesAction.Invoke();
                     var fileListString = string.Join("|", soundFiles);
-                    
+
                     // Send entire list as a single line terminated by a newline
                     await writer.WriteLineAsync(fileListString);
                     Console.WriteLine($"Sent {soundFiles.Count} sound files to client.");
@@ -84,10 +108,13 @@ public class SoundboardServer
                 }
                 else
                 {
-                    if (File.Exists(receivedCommand)) 
+                    if (File.Exists(receivedCommand))
                         PlaySoundAction?.Invoke(receivedCommand);
                 }
             }
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {
@@ -101,7 +128,45 @@ public class SoundboardServer
 
     public void Stop()
     {
-        _cancellationTokenSource.Cancel();
+        lock (_syncLock)
+        {
+            if (_cancellationTokenSource != null)
+            {
+                try
+                {
+                    _cancellationTokenSource.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
+
+            _listener?.Stop();
+        }
+    }
+
+    public void Dispose()
+    {
+        lock (_syncLock)
+        {
+            if (_cancellationTokenSource != null)
+            {
+                try
+                {
+                    _cancellationTokenSource.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+                _cancellationTokenSource.Dispose();
+                _cancellationTokenSource = null;
+            }
+
+            _listener?.Stop();
+            _listener = null;
+        }
+
+        GC.SuppressFinalize(this);
     }
 
     public static string GetLocalIpAddress()

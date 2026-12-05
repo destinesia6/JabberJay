@@ -2,8 +2,8 @@
 <Application xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:h="clr-namespace:H.NotifyIcon.Maui;assembly=H.NotifyIcon.Maui"
-             xmlns:local="clr-namespace:SoundboardMAUI"
-             x:Class="SoundboardMAUI.App">
+             xmlns:local="clr-namespace:JabberJay"
+             x:Class="JabberJay.App">
     
     <Application.Resources>
         <ResourceDictionary>

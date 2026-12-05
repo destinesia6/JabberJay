@@ -18,6 +18,7 @@
         <SingleProject>true</SingleProject>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <NoWarn>$(NoWarn);MVVMTK0045</NoWarn>
 
         <!-- Display name -->
         <ApplicationTitle>JabberJay</ApplicationTitle>
@@ -28,7 +29,7 @@
         <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
         
         <!-- Versions -->
-        <ApplicationDisplayVersion>1.3.4</ApplicationDisplayVersion>
+        <ApplicationDisplayVersion>1.3.5</ApplicationDisplayVersion>
         
         <ApplicationVersion>1</ApplicationVersion>
         <Version>$(ApplicationDisplayVersion)</Version>
@@ -97,7 +98,6 @@
         <PackageReference Include="Microsoft.Maui.Controls" Version="9.0.0" />
         <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="9.0.0" />
         <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
-        <PackageReference Include="MongoDB.Bson" Version="3.4.0" />
         <PackageReference Include="NetSparkleUpdater.SparkleUpdater" Version="3.0.3-preview20250505001" />
         <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
         <PackageReference Include="Newtonsoft.Json.Bson" Version="1.0.3" />
@@ -111,16 +111,10 @@
     </ItemGroup>
 
     <ItemGroup>
-      <Reference Include="Microsoft.Maui">
-        <HintPath>..\..\Users\CharlesShaw\.nuget\packages\microsoft.maui.core\9.0.14\lib\net9.0-windows10.0.19041\Microsoft.Maui.dll</HintPath>
-      </Reference>
-    </ItemGroup>
-
-    <ItemGroup>
       <MauiPlatformSpecificFolder Remove="Platforms\Tizen\" />
     </ItemGroup>
 
-    <ItemGroup>
+    <ItemGroup Condition="'$(TargetFramework)' == 'net9.0-windows10.0.19041.0'">
       <None Remove="NetSparkle_Ed25519.pub" />
       <Content Include="NetSparkle_Ed25519.pub">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>

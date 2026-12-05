@@ -1,8 +1,8 @@
-namespace JabberJay;
+namespace JabberJay.Services;
 
 public interface IKeyboardListener
 {
-  event EventHandler<KeyEventArgs> KeyDown;
+  event EventHandler<KeyEventArgs>? KeyDown;
   void StartListening();
   void StopListening();
 }
@@ -10,5 +10,5 @@ public interface IKeyboardListener
 public class KeyEventArgs : EventArgs
 {
   public string? KeyCode { get; set; }
-  public string KeyCharacter { get; set; }
+  public string? KeyCharacter { get; set; }
 }

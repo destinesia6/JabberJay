@@ -1,7 +1,7 @@
 ﻿using ObjCRuntime;
 using UIKit;
 
-namespace SoundboardMAUI;
+namespace JabberJay;
 
 public class Program
 {

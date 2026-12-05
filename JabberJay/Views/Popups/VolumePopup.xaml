@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<toolkit:Popup
+    x:Class="JabberJay.Views.Popups.VolumePopup"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+    xmlns:helpers="clr-namespace:JabberJay.Helpers"
+    Color="Transparent"
+    CanBeDismissedByTappingOutsideOfPopup="True"
+    Size="340, 200">
+
+    <Border StrokeShape="{RoundRectangle CornerRadius=10}"
+            Padding="20,18"
+            HorizontalOptions="Fill"
+            VerticalOptions="Fill"
+            BackgroundColor="{AppThemeBinding Light={StaticResource PopupCardBackgroundLight}, Dark={StaticResource PopupCardBackgroundDark}}">
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="0">
+            <Label x:Name="TitleLabel"
+                   Grid.Row="0"
+                   FontAttributes="Bold"
+                   FontSize="18"
+                   MaxLines="1"
+                   LineBreakMode="TailTruncation"
+                   HorizontalOptions="Center" />
+
+            <Label x:Name="ValueLabel"
+                   Grid.Row="1"
+                   FontSize="16"
+                   HorizontalOptions="Center"
+                   Margin="0,4,0,6" />
+
+            <Slider x:Name="VolumeSlider"
+                    Grid.Row="2"
+                    Minimum="0"
+                    Maximum="100"
+                    ValueChanged="OnSliderValueChanged"
+                    VerticalOptions="Center" />
+
+            <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,12,0,0">
+                <Border Grid.Column="0"
+                        StrokeShape="{RoundRectangle CornerRadius=8}"
+                        HeightRequest="42">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{StaticResource CancelButtonColor}"
+                                                      HoverColor="{StaticResource CancelButtonHoverColor}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnCancelClicked" />
+                    </Border.GestureRecognizers>
+                    <Label Text="Cancel"
+                           TextColor="White"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center" />
+                </Border>
+
+                <Border Grid.Column="1"
+                        StrokeShape="{RoundRectangle CornerRadius=8}"
+                        HeightRequest="42">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{StaticResource ConfirmButtonColor}"
+                                                      HoverColor="{StaticResource ConfirmButtonHoverColor}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnOkClicked" />
+                    </Border.GestureRecognizers>
+                    <Label Text="OK"
+                           TextColor="White"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center" />
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</toolkit:Popup>

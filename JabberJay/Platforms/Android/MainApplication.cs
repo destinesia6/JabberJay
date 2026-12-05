@@ -1,8 +1,7 @@
 ﻿using Android.App;
 using Android.Runtime;
-using JabberJay;
 
-namespace SoundboardMAUI;
+namespace JabberJay;
 
 [Application]
 public class MainApplication : MauiApplication

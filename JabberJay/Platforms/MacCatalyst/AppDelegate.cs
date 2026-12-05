@@ -1,6 +1,6 @@
 ﻿using Foundation;
 
-namespace SoundboardMAUI;
+namespace JabberJay;
 
 [Register("AppDelegate")]
 public class AppDelegate : MauiUIApplicationDelegate

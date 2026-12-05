@@ -1,8 +1,8 @@
 ﻿<maui:MauiWinUIApplication
-    x:Class="SoundboardMAUI.WinUI.App"
+    x:Class="JabberJay.WinUI.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:maui="using:Microsoft.Maui"
-    xmlns:local="using:SoundboardMAUI.WinUI">
+    xmlns:local="using:JabberJay.WinUI">
 
 </maui:MauiWinUIApplication>

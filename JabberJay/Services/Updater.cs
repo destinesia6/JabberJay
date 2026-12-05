@@ -4,31 +4,29 @@ using NetSparkleUpdater;
 using NetSparkleUpdater.AppCastHandlers;
 using NetSparkleUpdater.Events;
 
-namespace JabberJay;
+namespace JabberJay.Services;
 
-public class Updater
+public class Updater : IDisposable
 {
-  private SparkleUpdater _sparkleUpdater;
+  private readonly SparkleUpdater _sparkleUpdater;
 
-  public event EventHandler<UpdateDetectedEventArgs> UpdateDetected;
-  public event EventHandler<DownloadFinishedEventArgs> DownloadFinished;
-  public event EventHandler<InstallUpdateFailureReason> UpdateFailed; 
-  
-  public event EventHandler<ItemDownloadProgressEventArgs> DownloadMadeProgress;
-  
-  public event EventHandler DownloadStarted;
-  
+  public event EventHandler<UpdateDetectedEventArgs>? UpdateDetected;
+  public event EventHandler<DownloadFinishedEventArgs>? DownloadFinished;
+  public event EventHandler<InstallUpdateFailureReason>? UpdateFailed;
+  public event EventHandler<ItemDownloadProgressEventArgs>? DownloadMadeProgress;
+  public event EventHandler? DownloadStarted;
+
   public Updater()
   {
     const string appCastUrl = "https://destinesia6.github.io/JabberJay/appcast.xml";
-    
+
     Ed25519Checker signatureVerifier = new(SecurityMode.Strict, publicKeyFile: "NetSparkle_Ed25519.pub");
 
     _sparkleUpdater = new SparkleUpdater(appCastUrl, signatureVerifier);
     _sparkleUpdater.UpdateDetected += (sender, eventArgs) => UpdateDetected?.Invoke(sender, eventArgs);
-    _sparkleUpdater.DownloadStarted += (sender, path) => DownloadStarted?.Invoke(null, EventArgs.Empty);
+    _sparkleUpdater.DownloadStarted += (sender, path) => DownloadStarted?.Invoke(this, EventArgs.Empty);
     _sparkleUpdater.DownloadMadeProgress += TriggerUpdateMadeProgress;
-    _sparkleUpdater.DownloadFinished += (appCastItem, filePath) => DownloadFinished?.Invoke(null, new DownloadFinishedEventArgs(appCastItem, filePath));
+    _sparkleUpdater.DownloadFinished += (appCastItem, filePath) => DownloadFinished?.Invoke(this, new DownloadFinishedEventArgs(appCastItem, filePath));
     _sparkleUpdater.InstallUpdateFailed += TriggerUpdateFailed;
   }
 
@@ -39,19 +37,25 @@ public class Updater
 
   private bool TriggerUpdateFailed(InstallUpdateFailureReason e, string? s)
   {
-    UpdateFailed.Invoke(null, e);
-    return true; // Investigate functionality
+    UpdateFailed?.Invoke(this, e);
+    return true;
   }
 
   private void TriggerUpdateMadeProgress(object s, AppCastItem i, ItemDownloadProgressEventArgs e)
   {
-    DownloadMadeProgress.Invoke(null, e);
+    DownloadMadeProgress?.Invoke(this, e);
   }
 
   public void StopUpdater()
   {
     _sparkleUpdater.StopLoop();
     _sparkleUpdater.Dispose();
+  }
+
+  public void Dispose()
+  {
+    StopUpdater();
+    GC.SuppressFinalize(this);
   }
 
   public void DownloadLatest(AppCastItem updateDetails)

@@ -1,9 +1,9 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using SoundboardMAUI;
+using JabberJay.Models;
 
-namespace JabberJay;
+namespace JabberJay.Services;
 
 public class ApiService
 {
@@ -21,7 +21,7 @@ public class ApiService
 	public async Task<AudioResponse?> RequestAudioDownloadUrl(string videoUrl)
 	{
 		AudioRequest requestData = new() { VideoUrl = videoUrl };
-		StringContent jsonContent = new(
+		using StringContent jsonContent = new(
 			JsonSerializer.Serialize(requestData),
 			Encoding.UTF8,
 			"application/json"
@@ -29,7 +29,7 @@ public class ApiService
 
 		try
 		{
-			HttpResponseMessage response = await _httpClient.PostAsync("/download-audio", jsonContent); // Endpoint path
+			using HttpResponseMessage response = await _httpClient.PostAsync("/download-audio", jsonContent); // Endpoint path
 			response.EnsureSuccessStatusCode(); // Throws if status code is not 2xx
 
 			string jsonResponse = await response.Content.ReadAsStringAsync();
@@ -56,7 +56,6 @@ public class ApiService
 	/// Downloads a file from a given URL and saves it to a specified folder.
 	/// </summary>
 	/// <param name="fileUrl">The URL to download from (e.g., signed GCS URL).</param>
-	/// <param name="targetFileName">The desired filename for the saved file.</param>
 	/// <param name="outputDirectory">The local directory to save the file (e.g., FileSystem.AppDataDirectory).</param>
 	/// <param name="progress">Optional progress reporter for download.</param>
 	/// <returns>The full path to the downloaded file, or null if failed.</returns>

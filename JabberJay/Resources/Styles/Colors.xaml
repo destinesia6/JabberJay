@@ -28,6 +28,26 @@
     <Color x:Key="Gray900">#212121</Color>
     <Color x:Key="Gray950">#141414</Color>
 
+    <Color x:Key="AccentButtonColor">#5e4dff</Color>
+    <Color x:Key="AccentButtonHoverColor">#341efa</Color>
+    <Color x:Key="AccentButtonPressColor">#786af7</Color>
+
+    <Color x:Key="StopButtonColor">#f70202</Color>
+    <Color x:Key="StopButtonHoverColor">#b00404</Color>
+    <Color x:Key="StopButtonPressColor">#6b0101</Color>
+
+    <Color x:Key="RemoveButtonColor">LightCoral</Color>
+    <Color x:Key="RemoveButtonHoverColor">#ff2b2b</Color>
+    <Color x:Key="RemoveButtonPressColor">#786af7</Color>
+
+    <Color x:Key="ConfirmButtonColor">#00ab0b</Color>
+    <Color x:Key="ConfirmButtonHoverColor">#017509</Color>
+    <Color x:Key="CancelButtonColor">#c40000</Color>
+    <Color x:Key="CancelButtonHoverColor">#850000</Color>
+
+    <Color x:Key="PopupCardBackgroundLight">#FFFFFF</Color>
+    <Color x:Key="PopupCardBackgroundDark">#2a2a2a</Color>
+
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}"/>
     <SolidColorBrush x:Key="SecondaryBrush" Color="{StaticResource Secondary}"/>
     <SolidColorBrush x:Key="TertiaryBrush" Color="{StaticResource Tertiary}"/>

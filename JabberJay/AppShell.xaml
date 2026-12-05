@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <Shell
-    x:Class="SoundboardMAUI.AppShell"
+    x:Class="JabberJay.AppShell"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:local="clr-namespace:SoundboardMAUI"
-    xmlns:jabberJay="using:JabberJay"
+    xmlns:local="clr-namespace:JabberJay"
+    xmlns:views="clr-namespace:JabberJay.Views"
     Shell.FlyoutBehavior="Disabled"
     Title="JabberJay">
 
     <ShellContent
-        ContentTemplate="{DataTemplate jabberJay:MainPage}"
+        ContentTemplate="{DataTemplate views:MainPage}"
         Route="MainPage" />
 
 </Shell>

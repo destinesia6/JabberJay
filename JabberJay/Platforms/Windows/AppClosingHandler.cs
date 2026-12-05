@@ -7,13 +7,13 @@ using WinRT.Interop;
 using System.Runtime.InteropServices;
 #endif
 
-namespace JabberJay;
+namespace JabberJay.Platforms.Windows;
 
 public static class AppClosingHandler
 {
   private static AppWindow? _appWindow;
   private static bool _isClosingPrevented;
-  public static event EventHandler PageHide;
+  public static event EventHandler? PageHide;
 #if WINDOWS
   private static IntPtr _hwnd;
   
@@ -75,7 +75,7 @@ public static class AppClosingHandler
         _appWindow.Hide();
       }
 
-      PageHide.Invoke(null, EventArgs.Empty);
+      PageHide?.Invoke(null, EventArgs.Empty);
     }
   }
 }

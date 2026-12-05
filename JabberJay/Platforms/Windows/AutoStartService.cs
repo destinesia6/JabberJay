@@ -1,4 +1,4 @@
-namespace JabberJay;
+namespace JabberJay.Platforms.Windows;
 using Microsoft.Win32;
 
 public class AutoStartService

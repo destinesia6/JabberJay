@@ -1,0 +1,169 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:controls="clr-namespace:JabberJay.Controls"
+             xmlns:helpers="clr-namespace:JabberJay.Helpers"
+             xmlns:models="clr-namespace:JabberJay.Models"
+             xmlns:vm="clr-namespace:JabberJay.ViewModels"
+             x:Name="MainPageRoot"
+             x:Class="JabberJay.Views.MainPage"
+             x:DataType="vm:MainViewModel">
+
+    <Grid x:Name="PageContainer" RowDefinitions="Auto, *, Auto">
+
+        <Grid x:Name="Header" Grid.Row="0" HeightRequest="70" ColumnDefinitions="Auto, *, Auto">
+            <Image Source="jabberjaylogo.png" WidthRequest="50" HeightRequest="60" Margin="10, 10, 10, 0" Grid.Column="0">
+                <Image.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="ShowSettings" />
+                </Image.GestureRecognizers>
+            </Image>
+
+            <VerticalStackLayout x:Name="ProgressLayout" IsVisible="{Binding IsDownloading}" Margin="10,20,10,10" HorizontalOptions="Start" VerticalOptions="Start" Grid.Column="1">
+                <Label x:Name="DownloadStatusLabel" Text="{Binding DownloadStatus}" HorizontalOptions="Center" />
+                <ProgressBar x:Name="DownloadProgressBar" Progress="{Binding DownloadProgress}" />
+            </VerticalStackLayout>
+
+            <Grid x:Name="StopContainer"
+                  Grid.Column="2"
+                  ColumnDefinitions="Auto,Auto"
+                  RowDefinitions="Auto"
+                  VerticalOptions="Center"
+                  Padding="0,0,10,0"
+                  Margin="{OnPlatform WinUI='0,0,10,0', Android='0,5,10,0', Default='0,0,10,0'}">
+                <Border Grid.Row="0"
+                        Grid.Column="0"
+                        StrokeThickness="1">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="{OnPlatform WinUI='5,0,5,0', Android='5,5,5,5', Default='5,5,5,5'}" />
+                    </Border.StrokeShape>
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{StaticResource StopButtonColor}"
+                                                      HoverColor="{StaticResource StopButtonHoverColor}"
+                                                      PressColor="{StaticResource StopButtonPressColor}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding StopOrRemoteStopCommand}" />
+                    </Border.GestureRecognizers>
+                    <Label ClassId="PlayButton"
+                           Text="Stop"
+                           Padding="{OnPlatform WinUI='10,8,10,10', Android='22,22,22,25', Default='10,8,10,10'}"
+                           Margin="0"
+                           HorizontalTextAlignment="Center" />
+                </Border>
+
+                <Border Grid.Row="0"
+                        Grid.Column="1"
+                        IsVisible="{Binding ShowKeyBindings}"
+                        StrokeThickness="1">
+                    <Border.StrokeShape>
+                        <RoundRectangle CornerRadius="0,5,0,5" />
+                    </Border.StrokeShape>
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                                      HoverColor="{StaticResource AccentButtonHoverColor}"
+                                                      PressColor="{StaticResource AccentButtonPressColor}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Command="{Binding BindStopKeyCommand}" />
+                    </Border.GestureRecognizers>
+                    <Label ClassId="BindButton"
+                           Text="{Binding StopBindLabelText}"
+                           Padding="10,8,10,10"
+                           Margin="0"
+                           HorizontalTextAlignment="Center" />
+                </Border>
+            </Grid>
+        </Grid>
+
+        <ScrollView Grid.Row="1">
+            <FlexLayout x:Name="SoundButtonPanel"
+                        BindableLayout.ItemsSource="{Binding Sounds}"
+                        Wrap="Wrap"
+                        JustifyContent="Center"
+                        AlignItems="Start"
+                        AlignContent="Start"
+                        Margin="15">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate x:DataType="models:SoundItem">
+                        <controls:SoundCardView
+                            x:DataType="{x:Null}"
+                            ShowKeyBindings="{Binding BindingContext.ShowKeyBindings, Source={x:Reference MainPageRoot}}"
+                            PlayCommand="{Binding BindingContext.PlaySoundItemCommand, Source={x:Reference MainPageRoot}}"
+                            BindKeyCommand="{Binding BindingContext.BindSoundKeyCommand, Source={x:Reference MainPageRoot}}"
+                            RenameCommand="{Binding BindingContext.RequestRenameCommand, Source={x:Reference MainPageRoot}}"
+                            SetVolumeCommand="{Binding BindingContext.RequestSetVolumeCommand, Source={x:Reference MainPageRoot}}"
+                            RemoveCommand="{Binding BindingContext.RequestRemoveCommand, Source={x:Reference MainPageRoot}}" />
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </FlexLayout>
+        </ScrollView>
+
+        <VerticalStackLayout Grid.Row="2">
+            <HorizontalStackLayout>
+                <Border x:Name="AddSound"
+                        StrokeShape="{RoundRectangle CornerRadius=5}"
+                        Margin="10, 10, 5, 0">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                                      HoverColor="{StaticResource AccentButtonHoverColor}"
+                                                      PressColor="{StaticResource AccentButtonPressColor}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="AddSoundButton_Clicked" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="AddSoundLabel"
+                           Text="Add Sound"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           Padding="10"/>
+                </Border>
+
+                <Border x:Name="ImportSound"
+                        StrokeShape="{RoundRectangle CornerRadius=5}"
+                        Margin="5, 10, 10, 0">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                                      HoverColor="{StaticResource AccentButtonHoverColor}"
+                                                      PressColor="{StaticResource AccentButtonPressColor}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="ImportSoundButton_Clicked" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="ImportSoundLabel"
+                           Text="Import Sound"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           Padding="10"/>
+                </Border>
+
+                <VerticalStackLayout x:Name="OutputPickerContainer" IsVisible="{Binding ShowOutputPicker}" Padding="5, 0, 10, 0">
+                    <Label Text="Choose an Output Device:" Padding="3, 0, 0, 0"/>
+                    <Picker x:Name="OutputDevicePicker" ItemsSource="{Binding OutputDevices}" SelectedItem="{Binding SelectedOutputDevice}" />
+                </VerticalStackLayout>
+
+                <HorizontalStackLayout x:Name="AutoStartContainer" IsVisible="{Binding ShowAutoStart}" Margin="0, 16, 0, 0">
+                    <Label Text="Auto Start:" VerticalTextAlignment="Center"/>
+                    <CheckBox x:Name="autoStartToggle" IsChecked="{Binding AutoStart}" />
+                </HorizontalStackLayout>
+
+                <HorizontalStackLayout x:Name="ServerStartContainer" IsVisible="{Binding ShowServerControls}" Margin="0, 16, 0, 0">
+                    <Label Text="Server:" VerticalTextAlignment="Center"/>
+                    <CheckBox x:Name="serverStartToggle" IsChecked="{Binding ServerStart}" />
+                    <Label x:Name="ServerIP" Text="{Binding ServerIpText}" VerticalTextAlignment="Center" />
+                </HorizontalStackLayout>
+
+                <Border x:Name="ToggleClient" IsVisible="{Binding ShowRemoteClient}" StrokeShape="{RoundRectangle CornerRadius=10}" Margin="5, 10, 10, 0">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="ToggleClient_Clicked" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="ToggleClientLabel" Text="{Binding RemoteButtonText}" HorizontalOptions="Center" VerticalOptions="Center" Padding="10" />
+                </Border>
+            </HorizontalStackLayout>
+
+            <HorizontalStackLayout Margin="5, 0, 0, 0">
+                <Label x:Name="VersionLabel" Text="{Binding VersionText}" />
+            </HorizontalStackLayout>
+        </VerticalStackLayout>
+    </Grid>
+
+</ContentPage>

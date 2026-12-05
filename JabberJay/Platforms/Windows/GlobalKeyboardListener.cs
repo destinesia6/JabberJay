@@ -1,34 +1,42 @@
 using System.Runtime.InteropServices;
 using Windows.System;
 
-namespace JabberJay;
+namespace JabberJay.Platforms.Windows;
 
 public class GlobalKeyboardListener : IDisposable
 {
   private const int WH_KEYBOARD_LL = 13;
   private const int WM_KEYDOWN = 0x0100;
   private IntPtr _hookID = IntPtr.Zero;
-  private HookProc _hookProc;
-  private Action<VirtualKey> _keyPressHandler;
+  private readonly HookProc _hookProc;
+  private GCHandle _hookProcHandle;
+  private readonly Action<VirtualKey> _keyPressHandler;
+  private bool _disposed;
 
   public GlobalKeyboardListener(Action<VirtualKey> keyPressAction)
   {
     _keyPressHandler = keyPressAction;
     _hookProc = HookCallback;
+    _hookProcHandle = GCHandle.Alloc(_hookProc);
     _hookID = SetHook(_hookProc);
+    if (_hookID == IntPtr.Zero && _hookProcHandle.IsAllocated)
+    {
+      _hookProcHandle.Free();
+    }
   }
 
   private IntPtr SetHook(HookProc proc)
   {
-    using (System.Diagnostics.ProcessModule module = System.Diagnostics.Process.GetCurrentProcess().MainModule)
+    using (System.Diagnostics.ProcessModule? module = System.Diagnostics.Process.GetCurrentProcess().MainModule)
     {
-      return SetWindowsHookEx(WH_KEYBOARD_LL, proc, GetModuleHandle(module.ModuleName), 0);
+      IntPtr moduleHandle = module != null ? GetModuleHandle(module.ModuleName) : IntPtr.Zero;
+      return SetWindowsHookEx(WH_KEYBOARD_LL, proc, moduleHandle, 0);
     }
   }
 
   private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
   {
-    if (nCode >= 0 && wParam == (IntPtr)WM_KEYDOWN)
+    if (!_disposed && nCode >= 0 && wParam == (IntPtr)WM_KEYDOWN)
     {
       int vkCode = Marshal.ReadInt32(lParam);
       VirtualKey key = (VirtualKey)vkCode;
@@ -39,11 +47,21 @@ public class GlobalKeyboardListener : IDisposable
 
   public void Dispose()
   {
+    if (_disposed) return;
+    _disposed = true;
+
     if (_hookID != IntPtr.Zero)
     {
       UnhookWindowsHookEx(_hookID);
       _hookID = IntPtr.Zero;
     }
+
+    if (_hookProcHandle.IsAllocated)
+    {
+      _hookProcHandle.Free();
+    }
+
+    GC.SuppressFinalize(this);
   }
  
   private delegate IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam);

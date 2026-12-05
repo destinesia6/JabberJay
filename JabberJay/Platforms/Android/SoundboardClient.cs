@@ -2,6 +2,8 @@ using System.IO;
 using System.Net.Sockets;
 using System.Text;
 
+namespace JabberJay.Platforms.Android;
+
 public class SoundboardClient
 {
     private TcpClient? _client;

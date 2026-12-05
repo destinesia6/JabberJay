@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<ContentView
+    x:Class="JabberJay.Controls.SoundCardView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:helpers="clr-namespace:JabberJay.Helpers"
+    xmlns:models="clr-namespace:JabberJay.Models"
+    x:Name="CardRoot"
+    x:DataType="models:SoundItem">
+
+    <Grid x:Name="CardGrid"
+          RowDefinitions="Auto,Auto"
+          Margin="2"
+          Padding="0">
+        <Grid.WidthRequest>
+            <OnPlatform x:TypeArguments="x:Double">
+                <On Platform="WinUI" Value="250" />
+                <On Platform="Android" Value="165" />
+            </OnPlatform>
+        </Grid.WidthRequest>
+        <Grid.Triggers>
+            <DataTrigger TargetType="Grid"
+                         Binding="{Binding ShowLocalControls}"
+                         Value="False">
+                <Setter Property="WidthRequest" Value="-1" />
+            </DataTrigger>
+        </Grid.Triggers>
+
+        <!-- Play Button -->
+        <Border Grid.Row="0"
+                Grid.Column="0"
+                HorizontalOptions="Fill"
+                StrokeThickness="1">
+            <Grid.ColumnSpan>
+                <OnPlatform x:TypeArguments="x:Int32">
+                    <On Platform="WinUI" Value="4" />
+                    <On Platform="Android" Value="3" />
+                </OnPlatform>
+            </Grid.ColumnSpan>
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="5,5,0,0" />
+            </Border.StrokeShape>
+            <Border.Triggers>
+                <DataTrigger TargetType="Border"
+                             Binding="{Binding ShowLocalControls}"
+                             Value="False">
+                    <Setter Property="StrokeShape">
+                        <Setter.Value>
+                            <RoundRectangle CornerRadius="5,5,5,5" />
+                        </Setter.Value>
+                    </Setter>
+                </DataTrigger>
+            </Border.Triggers>
+            <Border.Behaviors>
+                <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                              HoverColor="{StaticResource AccentButtonHoverColor}"
+                                              PressColor="{StaticResource AccentButtonPressColor}" />
+            </Border.Behaviors>
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer x:DataType="{x:Null}"
+                                      Command="{Binding PlayCommand, Source={x:Reference CardRoot}}"
+                                      CommandParameter="{Binding BindingContext, Source={x:Reference CardRoot}}" />
+            </Border.GestureRecognizers>
+            <Label ClassId="PlayButton"
+                   Text="{Binding PlayLabelText}"
+                   Margin="0"
+                   HorizontalOptions="Fill"
+                   HorizontalTextAlignment="Center">
+                <Label.Padding>
+                    <OnPlatform x:TypeArguments="Thickness">
+                        <On Platform="WinUI" Value="10,8,10,10" />
+                        <On Platform="Android" Value="5,28,5,30" />
+                    </OnPlatform>
+                </Label.Padding>
+                <Label.Triggers>
+                    <DataTrigger TargetType="Label"
+                                 Binding="{Binding ShowLocalControls}"
+                                 Value="False">
+                        <Setter Property="Padding" Value="10,28,10,30" />
+                    </DataTrigger>
+                </Label.Triggers>
+                <Label.LineBreakMode>
+                    <OnPlatform x:TypeArguments="LineBreakMode">
+                        <On Platform="WinUI" Value="HeadTruncation" />
+                        <On Platform="Android" Value="TailTruncation" />
+                    </OnPlatform>
+                </Label.LineBreakMode>
+                <Label.VerticalTextAlignment>
+                    <OnPlatform x:TypeArguments="TextAlignment">
+                        <On Platform="Android" Value="Center" />
+                        <On Platform="WinUI" Value="Start" />
+                    </OnPlatform>
+                </Label.VerticalTextAlignment>
+                <Label.MaxLines>
+                    <OnPlatform x:TypeArguments="x:Int32">
+                        <On Platform="Android" Value="2" />
+                        <On Platform="WinUI" Value="1" />
+                    </OnPlatform>
+                </Label.MaxLines>
+                <Label.HeightRequest>
+                    <OnPlatform x:TypeArguments="x:Double">
+                        <On Platform="Android" Value="100" />
+                        <On Platform="WinUI" Value="-1" />
+                    </OnPlatform>
+                </Label.HeightRequest>
+            </Label>
+        </Border>
+
+        <!-- Bind Key Button (Windows local mode only) -->
+        <Border Grid.Row="1"
+                Grid.Column="0"
+                IsVisible="{Binding ShowLocalControls}"
+                StrokeThickness="1">
+            <Border.Triggers>
+                <DataTrigger TargetType="Border"
+                             Binding="{Binding ShowKeyBindings, Source={x:Reference CardRoot}}"
+                             Value="False">
+                    <Setter Property="IsVisible" Value="False" />
+                </DataTrigger>
+            </Border.Triggers>
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="0,0,5,0" />
+            </Border.StrokeShape>
+            <Border.Behaviors>
+                <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                              HoverColor="{StaticResource AccentButtonHoverColor}"
+                                              PressColor="{StaticResource AccentButtonPressColor}" />
+            </Border.Behaviors>
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer x:DataType="{x:Null}"
+                                      Command="{Binding BindKeyCommand, Source={x:Reference CardRoot}}"
+                                      CommandParameter="{Binding BindingContext, Source={x:Reference CardRoot}}" />
+            </Border.GestureRecognizers>
+            <Label ClassId="BindButton"
+                   Text="{Binding BindLabelText}"
+                   LineBreakMode="TailTruncation"
+                   MaxLines="1"
+                   Padding="6,8,6,10"
+                   Margin="0"
+                   HorizontalTextAlignment="Center" />
+        </Border>
+
+        <!-- Rename Button -->
+        <Border Grid.Row="1"
+                IsVisible="{Binding ShowLocalControls}"
+                StrokeThickness="1">
+            <Grid.Column>
+                <OnPlatform x:TypeArguments="x:Int32">
+                    <On Platform="WinUI" Value="1" />
+                    <On Platform="Android" Value="0" />
+                </OnPlatform>
+            </Grid.Column>
+            <Border.StrokeShape>
+                <RoundRectangle>
+                    <RoundRectangle.CornerRadius>
+                        <OnPlatform x:TypeArguments="CornerRadius">
+                            <On Platform="WinUI" Value="0" />
+                            <On Platform="Android" Value="0,0,5,0" />
+                        </OnPlatform>
+                    </RoundRectangle.CornerRadius>
+                </RoundRectangle>
+            </Border.StrokeShape>
+            <Border.Behaviors>
+                <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                              HoverColor="{StaticResource AccentButtonHoverColor}"
+                                              PressColor="{StaticResource AccentButtonPressColor}" />
+            </Border.Behaviors>
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer x:DataType="{x:Null}"
+                                      Command="{Binding RenameCommand, Source={x:Reference CardRoot}}"
+                                      CommandParameter="{Binding BindingContext, Source={x:Reference CardRoot}}" />
+            </Border.GestureRecognizers>
+            <Label ClassId="RenameButton"
+                   Text="&#x270F;"
+                   Padding="8,8,8,10"
+                   Margin="0"
+                   HorizontalTextAlignment="Center" />
+        </Border>
+
+        <!-- Volume Button -->
+        <Border Grid.Row="1"
+                IsVisible="{Binding ShowLocalControls}"
+                StrokeThickness="1">
+            <Grid.Column>
+                <OnPlatform x:TypeArguments="x:Int32">
+                    <On Platform="WinUI" Value="2" />
+                    <On Platform="Android" Value="1" />
+                </OnPlatform>
+            </Grid.Column>
+            <Border.StrokeShape>
+                <Rectangle />
+            </Border.StrokeShape>
+            <Border.Behaviors>
+                <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                              HoverColor="{StaticResource AccentButtonHoverColor}"
+                                              PressColor="{StaticResource AccentButtonPressColor}" />
+            </Border.Behaviors>
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer x:DataType="{x:Null}"
+                                      Command="{Binding SetVolumeCommand, Source={x:Reference CardRoot}}"
+                                      CommandParameter="{Binding BindingContext, Source={x:Reference CardRoot}}" />
+            </Border.GestureRecognizers>
+            <Label ClassId="VolumeButton"
+                   Text="{Binding VolumeLabelText}"
+                   MaxLines="1"
+                   Margin="0"
+                   HorizontalTextAlignment="Center">
+                <Label.Padding>
+                    <OnPlatform x:TypeArguments="Thickness">
+                        <On Platform="WinUI" Value="8,8,8,10" />
+                        <On Platform="Android" Value="4,8,4,10" />
+                    </OnPlatform>
+                </Label.Padding>
+            </Label>
+        </Border>
+
+        <!-- Remove Button -->
+        <Border Grid.Row="1"
+                IsVisible="{Binding ShowLocalControls}"
+                StrokeThickness="1"
+                Stroke="Gray">
+            <Grid.Column>
+                <OnPlatform x:TypeArguments="x:Int32">
+                    <On Platform="WinUI" Value="3" />
+                    <On Platform="Android" Value="2" />
+                </OnPlatform>
+            </Grid.Column>
+            <Border.StrokeShape>
+                <RoundRectangle CornerRadius="0,0,0,5" />
+            </Border.StrokeShape>
+            <Border.Behaviors>
+                <helpers:PointerHoverBehavior NormalColor="{StaticResource RemoveButtonColor}"
+                                              HoverColor="{StaticResource RemoveButtonHoverColor}"
+                                              PressColor="{StaticResource RemoveButtonPressColor}" />
+            </Border.Behaviors>
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer x:DataType="{x:Null}"
+                                      Command="{Binding RemoveCommand, Source={x:Reference CardRoot}}"
+                                      CommandParameter="{Binding BindingContext, Source={x:Reference CardRoot}}" />
+            </Border.GestureRecognizers>
+            <Label ClassId="RemoveButton"
+                   Text="X"
+                   TextColor="White"
+                   Padding="8,8,8,10"
+                   Margin="0"
+                   HorizontalTextAlignment="Center" />
+        </Border>
+    </Grid>
+</ContentView>

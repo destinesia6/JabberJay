@@ -1,4 +1,4 @@
-﻿namespace SoundboardMAUI;
+﻿namespace JabberJay;
 
 public partial class AppShell : Shell
 {
