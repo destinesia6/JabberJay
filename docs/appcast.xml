@@ -6,10 +6,10 @@
     <language>en</language>
     <item>
       <title>Application 1.4.0</title>
-      <pubDate>Tue, 08 Dec 2026 21:31:35 +00:00</pubDate>
+      <pubDate>Tue, 08 Dec 2026 23:52:25 +00:00</pubDate>
       <sparkle:version>1.4.0</sparkle:version>
       <sparkle:shortVersionString>1.4.0</sparkle:shortVersionString>
-      <enclosure url="https://github.com/destinesia6/JabberJay/releases/download/1.4.0/JabberJay.7z" sparkle:version="1.4.0" sparkle:shortVersionString="1.4.0" length="202002499" sparkle:os="windows" type="application/x-7z-compressed" sparkle:criticalUpdate="false" sparkle:signature="B5S26mwOeLLnrAfWCl3jSNq3B8jVRPo3LL/9BwE/iixer5lxPTZv3P4LateYjxJCzEgaXay1VEHIeIzD1E1iDA==" />
+      <enclosure url="https://github.com/destinesia6/JabberJay/releases/download/1.4.0/JabberJay.7z" sparkle:version="1.4.0" sparkle:shortVersionString="1.4.0" length="201989557" sparkle:os="windows" type="application/x-7z-compressed" sparkle:criticalUpdate="false" sparkle:signature="E8b5437cC3OyOlYoMOwD4BgEXWr4twkkxXQgr34xZftdohIyZaBrHBc/anYC1iKHYRbDp5OmcLP4ssSA12JeDg==" />
     </item>
   </channel>
 </rss>
