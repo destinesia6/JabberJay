@@ -4,166 +4,782 @@
              xmlns:controls="clr-namespace:JabberJay.Controls"
              xmlns:helpers="clr-namespace:JabberJay.Helpers"
              xmlns:models="clr-namespace:JabberJay.Models"
+             xmlns:views="clr-namespace:JabberJay.Views"
              xmlns:vm="clr-namespace:JabberJay.ViewModels"
              x:Name="MainPageRoot"
              x:Class="JabberJay.Views.MainPage"
-             x:DataType="vm:MainViewModel">
+             x:DataType="vm:MainViewModel"
+             BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCanvasLight}, Dark={StaticResource SurfaceCanvasDark}}"
+             Shell.NavBarIsVisible="False">
+
+    <ContentPage.Resources>
+        <DataTemplate x:Key="LocalSoundTemplate" x:DataType="models:SoundItem">
+            <controls:SoundCardView
+                x:DataType="views:MainPage"
+                CommandTarget="{Binding ViewModel, Source={x:Reference MainPageRoot}, Mode=OneTime}"
+                CardWidth="{Binding ViewModel.CardWidth, Source={x:Reference MainPageRoot}}" />
+        </DataTemplate>
+        <DataTemplate x:Key="RemoteSoundTemplate" x:DataType="models:SoundItem">
+            <controls:RemoteSoundCardView
+                x:DataType="views:MainPage"
+                CommandTarget="{Binding ViewModel, Source={x:Reference MainPageRoot}, Mode=OneTime}"
+                CardWidth="{Binding ViewModel.CardWidth, Source={x:Reference MainPageRoot}}" />
+        </DataTemplate>
+        <controls:SoundCardTemplateSelector
+            x:Key="SoundCardTemplateSelector"
+            LocalTemplate="{StaticResource LocalSoundTemplate}"
+            RemoteTemplate="{StaticResource RemoteSoundTemplate}" />
+    </ContentPage.Resources>
 
     <Grid x:Name="PageContainer" RowDefinitions="Auto, *, Auto">
 
-        <Grid x:Name="Header" Grid.Row="0" HeightRequest="70" ColumnDefinitions="Auto, *, Auto">
-            <Image Source="jabberjaylogo.png" WidthRequest="50" HeightRequest="60" Margin="10, 10, 10, 0" Grid.Column="0">
-                <Image.GestureRecognizers>
-                    <TapGestureRecognizer Tapped="ShowSettings" />
-                </Image.GestureRecognizers>
-            </Image>
+        <!-- Layer 0: Clean Studio Header + Collapsible Progress Bar -->
+        <VerticalStackLayout Grid.Row="0" Spacing="0">
+            <Grid BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceBarLight}, Dark={StaticResource SurfaceBarDark}}">
+                <Grid x:Name="Header"
+                      Padding="{OnPlatform WinUI='16,10', Android='12,10', Default='16,10'}"
+                      ColumnDefinitions="Auto, *, Auto"
+                      ColumnSpacing="{OnPlatform WinUI='14', Android='8', Default='14'}">
 
-            <VerticalStackLayout x:Name="ProgressLayout" IsVisible="{Binding IsDownloading}" Margin="10,20,10,10" HorizontalOptions="Start" VerticalOptions="Start" Grid.Column="1">
-                <Label x:Name="DownloadStatusLabel" Text="{Binding DownloadStatus}" HorizontalOptions="Center" />
-                <ProgressBar x:Name="DownloadProgressBar" Progress="{Binding DownloadProgress}" />
-            </VerticalStackLayout>
+                    <!-- Brand + Settings Trigger -->
+                    <Border Grid.Column="0"
+                            Padding="10,6"
+                            StrokeThickness="1"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleBrushLight}, Dark={StaticResource BorderSubtleBrushDark}}"
+                            StrokeShape="RoundRectangle 10"
+                            VerticalOptions="Center">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                          HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                          PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="ShowSettings" />
+                        </Border.GestureRecognizers>
+                        <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                            <Image Source="jabberjaylogo.png"
+                                   WidthRequest="26"
+                                   HeightRequest="28"
+                                   VerticalOptions="Center" />
+                            <Label Text="JabberJay"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="15"
+                                   VerticalOptions="Center"
+                                   IsVisible="{OnPlatform WinUI='True', Android='False', Default='True'}" />
+                            <Label Text="&#x2699;"
+                                   FontSize="15"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+                        </HorizontalStackLayout>
+                    </Border>
 
-            <Grid x:Name="StopContainer"
-                  Grid.Column="2"
-                  ColumnDefinitions="Auto,Auto"
-                  RowDefinitions="Auto"
-                  VerticalOptions="Center"
-                  Padding="0,0,10,0"
-                  Margin="{OnPlatform WinUI='0,0,10,0', Android='0,5,10,0', Default='0,0,10,0'}">
-                <Border Grid.Row="0"
-                        Grid.Column="0"
-                        StrokeThickness="1">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="{OnPlatform WinUI='5,0,5,0', Android='5,5,5,5', Default='5,5,5,5'}" />
-                    </Border.StrokeShape>
-                    <Border.Behaviors>
-                        <helpers:PointerHoverBehavior NormalColor="{StaticResource StopButtonColor}"
-                                                      HoverColor="{StaticResource StopButtonHoverColor}"
-                                                      PressColor="{StaticResource StopButtonPressColor}" />
-                    </Border.Behaviors>
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Command="{Binding StopOrRemoteStopCommand}" />
-                    </Border.GestureRecognizers>
-                    <Label ClassId="PlayButton"
-                           Text="Stop"
-                           Padding="{OnPlatform WinUI='10,8,10,10', Android='22,22,22,25', Default='10,8,10,10'}"
-                           Margin="0"
-                           HorizontalTextAlignment="Center" />
-                </Border>
+                    <!-- Search Bar -->
+                    <Border Grid.Column="1"
+                            StrokeShape="RoundRectangle 10"
+                            StrokeThickness="1"
+                            Padding="{OnPlatform WinUI='12,0', Android='10,0', Default='12,0'}"
+                            HeightRequest="40"
+                            VerticalOptions="Center"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceRecessedLight}, Dark={StaticResource SurfaceRecessedDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}">
+                        <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="8">
+                            <Label Grid.Column="0"
+                                   Text="&#x1F50D;"
+                                   FontSize="12"
+                                   VerticalOptions="Center"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                                   InputTransparent="True" />
+                            <Entry Grid.Column="1"
+                                   StyleId="GlassEntry"
+                                   Placeholder="Search sounds..."
+                                   Text="{Binding SearchQuery}"
+                                   PlaceholderColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                   FontSize="13"
+                                   VerticalOptions="Center"
+                                   MinimumHeightRequest="34" />
+                            <Border Grid.Column="2"
+                                    IsVisible="{Binding HasSearchQuery}"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 7"
+                                    WidthRequest="24"
+                                    HeightRequest="24"
+                                    VerticalOptions="Center">
+                                <Border.Behaviors>
+                                    <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                                  HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                                  PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                                </Border.Behaviors>
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding ClearSearchCommand, Mode=OneTime}" />
+                                </Border.GestureRecognizers>
+                                <Label Text="&#x2715;"
+                                       FontSize="11"
+                                       HorizontalOptions="Center"
+                                       VerticalOptions="Center" />
+                            </Border>
+                        </Grid>
+                    </Border>
 
-                <Border Grid.Row="0"
-                        Grid.Column="1"
-                        IsVisible="{Binding ShowKeyBindings}"
-                        StrokeThickness="1">
-                    <Border.StrokeShape>
-                        <RoundRectangle CornerRadius="0,5,0,5" />
-                    </Border.StrokeShape>
-                    <Border.Behaviors>
-                        <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
-                                                      HoverColor="{StaticResource AccentButtonHoverColor}"
-                                                      PressColor="{StaticResource AccentButtonPressColor}" />
-                    </Border.Behaviors>
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Command="{Binding BindStopKeyCommand}" />
-                    </Border.GestureRecognizers>
-                    <Label ClassId="BindButton"
-                           Text="{Binding StopBindLabelText}"
-                           Padding="10,8,10,10"
-                           Margin="0"
-                           HorizontalTextAlignment="Center" />
-                </Border>
+                    <!-- Unified Stop + Stop Bind Segmented Control -->
+                    <Border x:Name="StopContainer"
+                            Grid.Column="2"
+                            Padding="0"
+                            HeightRequest="40"
+                            StrokeThickness="1"
+                            Stroke="{StaticResource StopStrokeBrush}"
+                            BackgroundColor="{StaticResource StopButtonColor}"
+                            StrokeShape="RoundRectangle 10"
+                            VerticalOptions="Center">
+                        <Grid ColumnDefinitions="Auto, Auto, Auto, Auto, Auto"
+                              ColumnSpacing="0">
+
+                            <!-- Left Segment: Stop Trigger -->
+                            <Border Grid.Column="0"
+                                    Padding="14,0"
+                                    StrokeThickness="0">
+                                <Border.StrokeShape>
+                                    <RoundRectangle>
+                                        <RoundRectangle.CornerRadius>
+                                            <OnPlatform x:TypeArguments="CornerRadius">
+                                                <On Platform="WinUI" Value="9,0,9,0" />
+                                                <On Platform="Android" Value="9" />
+                                            </OnPlatform>
+                                        </RoundRectangle.CornerRadius>
+                                    </RoundRectangle>
+                                </Border.StrokeShape>
+                                <Border.Behaviors>
+                                    <helpers:PointerHoverBehavior NormalColor="{StaticResource StopButtonColor}"
+                                                                  HoverColor="{StaticResource StopButtonHoverColor}"
+                                                                  PressColor="{StaticResource StopButtonPressColor}"
+                                                                  ScaleTarget="{x:Reference StopContainer}"
+                                                                  HapticStyle="Confirm" />
+                                </Border.Behaviors>
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding StopOrRemoteStopCommand, Mode=OneTime}" />
+                                </Border.GestureRecognizers>
+                                <Grid ColumnDefinitions="Auto, Auto"
+                                      ColumnSpacing="7"
+                                      HorizontalOptions="Center"
+                                      VerticalOptions="Center">
+                                    <BoxView Grid.Column="0"
+                                             WidthRequest="9"
+                                             HeightRequest="9"
+                                             CornerRadius="2"
+                                             Color="White"
+                                             VerticalOptions="Center"
+                                             InputTransparent="True" />
+                                    <Label Grid.Column="1"
+                                           ClassId="PlayButton"
+                                           Text="Stop"
+                                           TextColor="White"
+                                           FontFamily="OpenSansSemibold"
+                                           FontSize="13"
+                                           Margin="0"
+                                           VerticalTextAlignment="Center"
+                                           VerticalOptions="Center" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Internal Segment Divider -->
+                            <BoxView Grid.Column="1"
+                                     IsVisible="{Binding ShowKeyBindings, Mode=OneTime}"
+                                     WidthRequest="1"
+                                     Margin="0,6"
+                                     Color="{StaticResource StopSegmentDividerColor}" />
+
+                            <!-- Right Segment: Linked Stop Key Bind -->
+                            <Border x:Name="StopBindBorder"
+                                    Grid.Column="2"
+                                    IsVisible="{Binding ShowKeyBindings, Mode=OneTime}"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 0,9,0,9">
+                                <Border.Behaviors>
+                                    <helpers:PointerHoverBehavior x:Name="StopBindHoverBehavior"
+                                                                  NormalColor="{StaticResource StopButtonColor}"
+                                                                  HoverColor="{StaticResource StopButtonHoverColor}"
+                                                                  PressColor="{StaticResource StopButtonPressColor}"
+                                                                  ScaleTarget="{x:Reference StopContainer}" />
+                                </Border.Behaviors>
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding BindStopKeyCommand, Mode=OneTime}" />
+                                </Border.GestureRecognizers>
+                                <HorizontalStackLayout Padding="10,0" Spacing="6" VerticalOptions="Center">
+                                    <Label Text="KEY" FontFamily="OpenSansSemibold" FontSize="10"
+                                           TextColor="#FECACA"
+                                           VerticalOptions="Center" />
+                                    <Label ClassId="BindButton"
+                                           Text="{Binding StopBindLabelText}"
+                                           TextColor="White"
+                                           FontFamily="OpenSansSemibold"
+                                           FontSize="12"
+                                           Margin="0"
+                                           VerticalOptions="Center" />
+                                </HorizontalStackLayout>
+                            </Border>
+
+                            <!-- Divider between Stop Bind and Clear Stop Bind -->
+                            <BoxView Grid.Column="3"
+                                     IsVisible="{Binding HasStopBinding}"
+                                     WidthRequest="1"
+                                     Margin="0,6"
+                                     Color="{StaticResource StopSegmentDividerColor}" />
+
+                            <!-- Far Right Segment: Clear Stop Key Bind -->
+                            <Border x:Name="ClearStopBindBorder"
+                                    Grid.Column="4"
+                                    IsVisible="{Binding HasStopBinding}"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 0,9,0,9">
+                                <Border.Behaviors>
+                                    <helpers:PointerHoverBehavior NormalColor="{StaticResource StopButtonColor}"
+                                                                  HoverColor="{StaticResource StopButtonHoverColor}"
+                                                                  PressColor="{StaticResource StopButtonPressColor}"
+                                                                  ScaleTarget="{x:Reference StopContainer}" />
+                                </Border.Behaviors>
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Command="{Binding UnbindStopKeyCommand, Mode=OneTime}" />
+                                </Border.GestureRecognizers>
+                                <Label Text="&#x2715;"
+                                       TextColor="White"
+                                       FontFamily="OpenSansSemibold"
+                                       FontSize="11"
+                                       Padding="9,0"
+                                       HorizontalTextAlignment="Center"
+                                       VerticalOptions="Center" />
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Grid>
             </Grid>
+
+            <!-- Header Bottom Divider -->
+            <BoxView HeightRequest="1"
+                     Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+
+            <!-- Collapsible Download / Update Progress Banner -->
+            <Border x:Name="ProgressLayout"
+                    IsVisible="{Binding IsDownloading}"
+                    Margin="16,10,16,0"
+                    StrokeThickness="1"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleBrushLight}, Dark={StaticResource BorderSubtleBrushDark}}"
+                    StrokeShape="RoundRectangle 10"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceBarLight}, Dark={StaticResource SurfaceBarDark}}">
+                <VerticalStackLayout Padding="14,10" Spacing="6">
+                    <Label x:Name="DownloadStatusLabel"
+                           Text="{Binding DownloadStatus}"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="12"
+                           HorizontalOptions="Start" />
+                    <ProgressBar x:Name="DownloadProgressBar"
+                                 Progress="{Binding DownloadProgress}" />
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+
+        <!-- Layer 1: Scrollable Soundboard Grid + Empty State + Floating Toast -->
+        <Grid Grid.Row="1">
+            <ScrollView x:Name="SoundScrollView"
+                        SizeChanged="OnSoundBoardSizeChanged">
+                <FlexLayout x:Name="SoundButtonPanel"
+                            BindableLayout.ItemsSource="{Binding Sounds}"
+                            BindableLayout.ItemTemplateSelector="{StaticResource SoundCardTemplateSelector}"
+                            Wrap="Wrap"
+                            JustifyContent="Start"
+                            AlignItems="Start"
+                            AlignContent="Start"
+                            Padding="{OnPlatform WinUI='12,14,12,18', Android='6,10,6,14', Default='12,14,12,18'}" />
+            </ScrollView>
+
+            <!-- Clean Matte Empty State -->
+            <Border IsVisible="{Binding IsSoundsEmpty}"
+                    VerticalOptions="Center"
+                    HorizontalOptions="Center"
+                    Margin="20"
+                    MaximumWidthRequest="360"
+                    StrokeThickness="1"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderSubtleBrushLight}, Dark={StaticResource BorderSubtleBrushDark}}"
+                    StrokeShape="RoundRectangle 14"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+                <VerticalStackLayout Padding="28,24" Spacing="8" HorizontalOptions="Center">
+                    <Label Text="{Binding EmptyStateTitle}"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="17"
+                           HorizontalTextAlignment="Center" />
+                    <Label Text="{Binding EmptyStateSubtitle}"
+                           FontSize="13"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                           HorizontalTextAlignment="Center" />
+                    <Border IsVisible="{Binding HasSearchQuery}"
+                            Margin="0,8,0,0"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 10"
+                            HorizontalOptions="Center">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                                          HoverColor="{StaticResource AccentButtonHoverColor}"
+                                                          PressColor="{StaticResource AccentButtonPressColor}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding ClearSearchCommand, Mode=OneTime}" />
+                        </Border.GestureRecognizers>
+                        <Label Text="Clear Search"
+                               TextColor="White"
+                               FontFamily="OpenSansSemibold"
+                               FontSize="13"
+                               Padding="16,9"
+                               HorizontalTextAlignment="Center" />
+                    </Border>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- Non-Blocking Matte Toast -->
+            <Border x:Name="ToastBanner"
+                    IsVisible="False"
+                    VerticalOptions="Start"
+                    HorizontalOptions="Center"
+                    Margin="16,12,16,0"
+                    StrokeThickness="1"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}"
+                    StrokeShape="RoundRectangle 10"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceToastLight}, Dark={StaticResource SurfaceToastDark}}">
+                <HorizontalStackLayout Padding="14,9" Spacing="8" VerticalOptions="Center">
+                    <BoxView x:Name="ToastDot"
+                             WidthRequest="8"
+                             HeightRequest="8"
+                             CornerRadius="4"
+                             VerticalOptions="Center"
+                             Color="{StaticResource StatusOnlineColor}" />
+                    <Label x:Name="ToastLabel"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="12"
+                           VerticalOptions="Center"
+                           LineBreakMode="TailTruncation"
+                           MaxLines="2" />
+                </HorizontalStackLayout>
+            </Border>
         </Grid>
 
-        <ScrollView Grid.Row="1">
-            <FlexLayout x:Name="SoundButtonPanel"
-                        BindableLayout.ItemsSource="{Binding Sounds}"
-                        Wrap="Wrap"
-                        JustifyContent="Center"
-                        AlignItems="Start"
-                        AlignContent="Start"
-                        Margin="15">
-                <BindableLayout.ItemTemplate>
-                    <DataTemplate x:DataType="models:SoundItem">
-                        <controls:SoundCardView
-                            x:DataType="{x:Null}"
-                            ShowKeyBindings="{Binding BindingContext.ShowKeyBindings, Source={x:Reference MainPageRoot}}"
-                            PlayCommand="{Binding BindingContext.PlaySoundItemCommand, Source={x:Reference MainPageRoot}}"
-                            BindKeyCommand="{Binding BindingContext.BindSoundKeyCommand, Source={x:Reference MainPageRoot}}"
-                            RenameCommand="{Binding BindingContext.RequestRenameCommand, Source={x:Reference MainPageRoot}}"
-                            SetVolumeCommand="{Binding BindingContext.RequestSetVolumeCommand, Source={x:Reference MainPageRoot}}"
-                            RemoveCommand="{Binding BindingContext.RequestRemoveCommand, Source={x:Reference MainPageRoot}}" />
-                    </DataTemplate>
-                </BindableLayout.ItemTemplate>
-            </FlexLayout>
-        </ScrollView>
+        <!-- Layer 2: Integrated Inline Import Bar + Bottom Studio Toolbar -->
+        <VerticalStackLayout Grid.Row="2" Spacing="0">
 
-        <VerticalStackLayout Grid.Row="2">
-            <HorizontalStackLayout>
-                <Border x:Name="AddSound"
-                        StrokeShape="{RoundRectangle CornerRadius=5}"
-                        Margin="10, 10, 5, 0">
-                    <Border.Behaviors>
-                        <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
-                                                      HoverColor="{StaticResource AccentButtonHoverColor}"
-                                                      PressColor="{StaticResource AccentButtonPressColor}" />
-                    </Border.Behaviors>
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="AddSoundButton_Clicked" />
-                    </Border.GestureRecognizers>
-                    <Label x:Name="AddSoundLabel"
-                           Text="Add Sound"
-                           HorizontalOptions="Center"
-                           VerticalOptions="Center"
-                           Padding="10"/>
-                </Border>
+            <!-- Inline Expanding Import URL Bar -->
+            <Border x:Name="ImportBar"
+                    IsVisible="False"
+                    Margin="{OnPlatform WinUI='16,0,16,8', Android='10,0,10,8', Default='16,0,16,8'}"
+                    StrokeThickness="1"
+                    Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}"
+                    StrokeShape="RoundRectangle 12"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceBarLight}, Dark={StaticResource SurfaceBarDark}}">
+                <Grid Padding="10,8"
+                      ColumnDefinitions="*, Auto, Auto"
+                      ColumnSpacing="8">
+                    <Border Grid.Column="0"
+                            StrokeShape="RoundRectangle 8"
+                            StrokeThickness="1"
+                            Padding="12,0"
+                            HeightRequest="38"
+                            VerticalOptions="Center"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceRecessedLight}, Dark={StaticResource SurfaceRecessedDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}">
+                        <Entry x:Name="InlineImportUrlEntry"
+                               StyleId="GlassEntry"
+                               Placeholder="Paste video or audio URL (https://...)"
+                               PlaceholderColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                               FontSize="13"
+                               MinimumHeightRequest="34"
+                               VerticalOptions="Center"
+                               Completed="OnInlineImportSubmit" />
+                    </Border>
 
-                <Border x:Name="ImportSound"
-                        StrokeShape="{RoundRectangle CornerRadius=5}"
-                        Margin="5, 10, 10, 0">
-                    <Border.Behaviors>
-                        <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
-                                                      HoverColor="{StaticResource AccentButtonHoverColor}"
-                                                      PressColor="{StaticResource AccentButtonPressColor}" />
-                    </Border.Behaviors>
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="ImportSoundButton_Clicked" />
-                    </Border.GestureRecognizers>
-                    <Label x:Name="ImportSoundLabel"
-                           Text="Import Sound"
-                           HorizontalOptions="Center"
-                           VerticalOptions="Center"
-                           Padding="10"/>
-                </Border>
+                    <Border Grid.Column="1"
+                            StrokeShape="RoundRectangle 8"
+                            StrokeThickness="0"
+                            HeightRequest="38"
+                            VerticalOptions="Center">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                                          HoverColor="{StaticResource AccentButtonHoverColor}"
+                                                          PressColor="{StaticResource AccentButtonPressColor}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnInlineImportSubmit" />
+                        </Border.GestureRecognizers>
+                        <Label Text="Download"
+                               TextColor="White"
+                               FontFamily="OpenSansSemibold"
+                               FontSize="13"
+                               Padding="14,0"
+                               VerticalOptions="Center"
+                               HorizontalTextAlignment="Center" />
+                    </Border>
 
-                <VerticalStackLayout x:Name="OutputPickerContainer" IsVisible="{Binding ShowOutputPicker}" Padding="5, 0, 10, 0">
-                    <Label Text="Choose an Output Device:" Padding="3, 0, 0, 0"/>
-                    <Picker x:Name="OutputDevicePicker" ItemsSource="{Binding OutputDevices}" SelectedItem="{Binding SelectedOutputDevice}" />
-                </VerticalStackLayout>
+                    <Border Grid.Column="2"
+                            StrokeShape="RoundRectangle 8"
+                            StrokeThickness="0"
+                            WidthRequest="38"
+                            HeightRequest="38"
+                            VerticalOptions="Center">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                          HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                          PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnInlineImportCancel" />
+                        </Border.GestureRecognizers>
+                        <Label Text="&#x2715;"
+                               FontFamily="OpenSansSemibold"
+                               FontSize="13"
+                               HorizontalOptions="Center"
+                               VerticalOptions="Center" />
+                    </Border>
+                </Grid>
+            </Border>
 
-                <HorizontalStackLayout x:Name="AutoStartContainer" IsVisible="{Binding ShowAutoStart}" Margin="0, 16, 0, 0">
-                    <Label Text="Auto Start:" VerticalTextAlignment="Center"/>
-                    <CheckBox x:Name="autoStartToggle" IsChecked="{Binding AutoStart}" />
-                </HorizontalStackLayout>
+            <!-- Bottom Toolbar Top Divider -->
+            <BoxView HeightRequest="1"
+                     Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
 
-                <HorizontalStackLayout x:Name="ServerStartContainer" IsVisible="{Binding ShowServerControls}" Margin="0, 16, 0, 0">
-                    <Label Text="Server:" VerticalTextAlignment="Center"/>
-                    <CheckBox x:Name="serverStartToggle" IsChecked="{Binding ServerStart}" />
-                    <Label x:Name="ServerIP" Text="{Binding ServerIpText}" VerticalTextAlignment="Center" />
-                </HorizontalStackLayout>
+            <!-- Bottom Control Bar -->
+            <Grid BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceBarLight}, Dark={StaticResource SurfaceBarDark}}">
+                <Grid Padding="{OnPlatform WinUI='16,10', Android='10,10', Default='16,10'}"
+                      ColumnDefinitions="Auto, *, Auto"
+                      ColumnSpacing="10">
 
-                <Border x:Name="ToggleClient" IsVisible="{Binding ShowRemoteClient}" StrokeShape="{RoundRectangle CornerRadius=10}" Margin="5, 10, 10, 0">
-                    <Border.GestureRecognizers>
-                        <TapGestureRecognizer Tapped="ToggleClient_Clicked" />
-                    </Border.GestureRecognizers>
-                    <Label x:Name="ToggleClientLabel" Text="{Binding RemoteButtonText}" HorizontalOptions="Center" VerticalOptions="Center" Padding="10" />
-                </Border>
-            </HorizontalStackLayout>
+                    <!-- Primary Action Buttons -->
+                    <HorizontalStackLayout Grid.Column="0" Spacing="8" VerticalOptions="Center">
+                        <Border x:Name="AddSound"
+                                StrokeThickness="0"
+                                StrokeShape="RoundRectangle 10">
+                            <Border.Behaviors>
+                                <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                                              HoverColor="{StaticResource AccentButtonHoverColor}"
+                                                              PressColor="{StaticResource AccentButtonPressColor}" />
+                            </Border.Behaviors>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="AddSoundButton_Clicked" />
+                            </Border.GestureRecognizers>
+                            <Label x:Name="AddSoundLabel"
+                                   Text="+  Add Sound"
+                                   TextColor="White"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="13"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center"
+                                   Padding="14,10" />
+                        </Border>
 
-            <HorizontalStackLayout Margin="5, 0, 0, 0">
-                <Label x:Name="VersionLabel" Text="{Binding VersionText}" />
-            </HorizontalStackLayout>
+                        <Border x:Name="ImportSound"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleBrushLight}, Dark={StaticResource BorderSubtleBrushDark}}"
+                                StrokeShape="RoundRectangle 10">
+                            <Border.Behaviors>
+                                <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                              HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                              PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                            </Border.Behaviors>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="ImportSoundButton_Clicked" />
+                            </Border.GestureRecognizers>
+                            <Label x:Name="ImportSoundLabel"
+                                   Text="&#x2193;  Import"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="13"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center"
+                                   Padding="14,10" />
+                        </Border>
+
+                        <Border x:Name="ToggleClient"
+                                IsVisible="{Binding ShowRemoteClient, Mode=OneTime}"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleBrushLight}, Dark={StaticResource BorderSubtleBrushDark}}"
+                                StrokeShape="RoundRectangle 10">
+                            <Border.Behaviors>
+                                <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                              HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                              PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                            </Border.Behaviors>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="ToggleClient_Clicked" />
+                            </Border.GestureRecognizers>
+                            <Label x:Name="ToggleClientLabel"
+                                   Text="{Binding RemoteButtonText}"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="13"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center"
+                                   Padding="14,10" />
+                        </Border>
+                    </HorizontalStackLayout>
+
+                    <!-- Device & Server Controls -->
+                    <ScrollView Grid.Column="1"
+                                Orientation="Horizontal"
+                                HorizontalScrollBarVisibility="Never"
+                                HorizontalOptions="End"
+                                VerticalOptions="Center">
+                        <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                            <Border x:Name="OutputPickerContainer"
+                                    IsVisible="{Binding ShowOutputPicker, Mode=OneTime}"
+                                    Padding="10,2"
+                                    StrokeShape="RoundRectangle 10"
+                                    StrokeThickness="1"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceRecessedLight}, Dark={StaticResource SurfaceRecessedDark}}"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}">
+                                <HorizontalStackLayout Spacing="6" VerticalOptions="Center">
+                                    <Label Text="Output:"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                           VerticalOptions="Center" />
+                                    <Picker x:Name="OutputDevicePicker"
+                                            ItemsSource="{Binding OutputDevices}"
+                                            SelectedItem="{Binding SelectedOutputDevice}"
+                                            MinimumWidthRequest="140"
+                                            VerticalOptions="Center" />
+                                </HorizontalStackLayout>
+                            </Border>
+
+                            <Border x:Name="AutoStartContainer"
+                                    IsVisible="{Binding ShowAutoStart, Mode=OneTime}"
+                                    Padding="10,6"
+                                    StrokeShape="RoundRectangle 10"
+                                    StrokeThickness="1"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceRecessedLight}, Dark={StaticResource SurfaceRecessedDark}}"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}">
+                                <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                                    <Label Text="Auto Start"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                           VerticalOptions="Center" />
+                                    <controls:CompactToggleSwitch x:Name="autoStartToggle"
+                                                                  IsToggled="{Binding AutoStart}" />
+                                </HorizontalStackLayout>
+                            </Border>
+
+                            <Border x:Name="ServerStartContainer"
+                                    IsVisible="{Binding ShowServerControls, Mode=OneTime}"
+                                    Padding="10,6"
+                                    StrokeShape="RoundRectangle 10"
+                                    StrokeThickness="1"
+                                    BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceRecessedLight}, Dark={StaticResource SurfaceRecessedDark}}"
+                                    Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}">
+                                <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                                    <BoxView WidthRequest="8"
+                                             HeightRequest="8"
+                                             CornerRadius="4"
+                                             VerticalOptions="Center"
+                                             Color="{StaticResource StatusOfflineColor}">
+                                        <BoxView.Triggers>
+                                            <DataTrigger TargetType="BoxView"
+                                                         Binding="{Binding ServerStart}"
+                                                         Value="True">
+                                                <Setter Property="Color" Value="{StaticResource StatusOnlineColor}" />
+                                            </DataTrigger>
+                                        </BoxView.Triggers>
+                                    </BoxView>
+                                    <Label Text="Server"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                           VerticalOptions="Center" />
+                                    <controls:CompactToggleSwitch x:Name="serverStartToggle"
+                                                                  IsToggled="{Binding ServerStart}" />
+                                    <Label x:Name="ServerIP"
+                                           IsVisible="{Binding HasServerIp}"
+                                           Text="{Binding ServerIpText}"
+                                           Margin="2,0,0,0"
+                                           FontSize="12"
+                                           TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                                           VerticalOptions="Center" />
+                                </HorizontalStackLayout>
+                            </Border>
+                        </HorizontalStackLayout>
+                    </ScrollView>
+
+                    <Label x:Name="VersionLabel"
+                           Grid.Column="2"
+                           Text="{Binding VersionText, Mode=OneTime}"
+                           FontSize="11"
+                           TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                           VerticalOptions="Center" />
+                </Grid>
+            </Grid>
         </VerticalStackLayout>
+
+        <!-- Layer 3: Slide-Over Matte Settings Side Drawer -->
+        <BoxView x:Name="SettingsScrim"
+                 Grid.Row="0"
+                 Grid.RowSpan="3"
+                 IsVisible="False"
+                 Opacity="0"
+                 Color="#48000000">
+            <BoxView.GestureRecognizers>
+                <TapGestureRecognizer Tapped="OnSettingsClose" />
+            </BoxView.GestureRecognizers>
+        </BoxView>
+
+        <Border x:Name="SettingsDrawer"
+                Grid.Row="0"
+                Grid.RowSpan="3"
+                IsVisible="False"
+                HorizontalOptions="Start"
+                VerticalOptions="Fill"
+                WidthRequest="{OnPlatform WinUI='340', Android='305', Default='340'}"
+                Margin="12"
+                StrokeThickness="1"
+                Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}"
+                StrokeShape="RoundRectangle 14"
+                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceDrawerLight}, Dark={StaticResource SurfaceDrawerDark}}">
+            <ScrollView>
+                <VerticalStackLayout Padding="22,20" Spacing="14">
+                    <Grid ColumnDefinitions="*, Auto">
+                        <Label Grid.Column="0"
+                               Text="Settings"
+                               FontFamily="OpenSansSemibold"
+                               FontSize="19"
+                               VerticalOptions="Center" />
+                        <Border Grid.Column="1"
+                                StrokeShape="RoundRectangle 8"
+                                StrokeThickness="0"
+                                WidthRequest="34"
+                                HeightRequest="34">
+                            <Border.Behaviors>
+                                <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                              HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                              PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                            </Border.Behaviors>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnSettingsClose" />
+                            </Border.GestureRecognizers>
+                            <Label Text="&#x2715;"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="13"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center" />
+                        </Border>
+                    </Grid>
+
+                    <BoxView HeightRequest="1"
+                             Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+
+                    <Label Text="Backup &amp; Restore"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="12"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Border Grid.Column="0"
+                                StrokeShape="RoundRectangle 10"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleBrushLight}, Dark={StaticResource BorderSubtleBrushDark}}"
+                                HeightRequest="42">
+                            <Border.Behaviors>
+                                <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                              HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                              PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                            </Border.Behaviors>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnSettingsExportClicked" />
+                            </Border.GestureRecognizers>
+                            <Label x:Name="SettingsExportLabel"
+                                   Text="Export"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="13"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center" />
+                        </Border>
+
+                        <Border Grid.Column="1"
+                                StrokeShape="RoundRectangle 10"
+                                StrokeThickness="1"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderSubtleBrushLight}, Dark={StaticResource BorderSubtleBrushDark}}"
+                                HeightRequest="42">
+                            <Border.Behaviors>
+                                <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                              HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                              PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                            </Border.Behaviors>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnSettingsImportClicked" />
+                            </Border.GestureRecognizers>
+                            <Label x:Name="SettingsImportLabel"
+                                   Text="Import"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="13"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center" />
+                        </Border>
+                    </Grid>
+
+                    <Label Text="Network Port"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="12"
+                           Margin="0,4,0,-8"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                    <Border StrokeShape="RoundRectangle 10"
+                            StrokeThickness="1"
+                            Padding="12,2"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceRecessedLight}, Dark={StaticResource SurfaceRecessedDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}">
+                        <Entry x:Name="SettingsPortInput"
+                               StyleId="GlassEntry"
+                               Placeholder="Enter a port"
+                               Keyboard="Numeric"
+                               ClearButtonVisibility="WhileEditing"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                               PlaceholderColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                               FontSize="14"
+                               HorizontalOptions="Fill" />
+                    </Border>
+
+                    <VerticalStackLayout Spacing="6" IsVisible="{Binding ShowRemoteClient, Mode=OneTime}">
+                        <Label Text="Remote PC IP Address"
+                               FontFamily="OpenSansSemibold"
+                               FontSize="12"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                        <Border StrokeShape="RoundRectangle 10"
+                                StrokeThickness="1"
+                                Padding="12,2"
+                                BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceRecessedLight}, Dark={StaticResource SurfaceRecessedDark}}"
+                                Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}">
+                            <Entry x:Name="SettingsIpInput"
+                                   StyleId="GlassEntry"
+                                   Placeholder="Enter IP Address"
+                                   Keyboard="Text"
+                                   ClearButtonVisibility="WhileEditing"
+                                   TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                   PlaceholderColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                                   FontSize="14"
+                                   HorizontalOptions="Fill" />
+                        </Border>
+                    </VerticalStackLayout>
+
+                    <Border Margin="0,6,0,0"
+                            StrokeShape="RoundRectangle 10"
+                            StrokeThickness="0"
+                            HeightRequest="44">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                                          HoverColor="{StaticResource AccentButtonHoverColor}"
+                                                          PressColor="{StaticResource AccentButtonPressColor}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnSettingsSaveClicked" />
+                        </Border.GestureRecognizers>
+                        <Label Text="Save Settings"
+                               TextColor="White"
+                               FontFamily="OpenSansSemibold"
+                               FontSize="14"
+                               HorizontalOptions="Center"
+                               VerticalOptions="Center" />
+                    </Border>
+                </VerticalStackLayout>
+            </ScrollView>
+        </Border>
     </Grid>
 
 </ContentPage>

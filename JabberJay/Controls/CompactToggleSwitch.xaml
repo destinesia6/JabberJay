@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<ContentView
+    x:Class="JabberJay.Controls.CompactToggleSwitch"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    WidthRequest="38"
+    HeightRequest="20"
+    HorizontalOptions="Center"
+    VerticalOptions="Center">
+
+    <Border x:Name="TrackBorder"
+            WidthRequest="38"
+            HeightRequest="20"
+            Padding="0"
+            StrokeThickness="1"
+            Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}"
+            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+            StrokeShape="RoundRectangle 10">
+        <Border.GestureRecognizers>
+            <TapGestureRecognizer Tapped="OnTapped" />
+        </Border.GestureRecognizers>
+
+        <Grid WidthRequest="36"
+              HeightRequest="18"
+              HorizontalOptions="Center"
+              VerticalOptions="Center"
+              InputTransparent="True">
+            <Border x:Name="Thumb"
+                    WidthRequest="14"
+                    HeightRequest="14"
+                    StrokeThickness="0"
+                    StrokeShape="RoundRectangle 7"
+                    BackgroundColor="White"
+                    HorizontalOptions="Start"
+                    VerticalOptions="Center"
+                    TranslationX="2"
+                    InputTransparent="True" />
+        </Grid>
+    </Border>
+</ContentView>

@@ -4,7 +4,7 @@ using Plugin.Maui.Audio;
 
 namespace JabberJay.Platforms.Android;
 
-public class AndroidAudioPlaybackService : IAudioPlaybackService
+public class AndroidAudioPlaybackService : IAudioPlaybackService, IDisposable
 {
   private readonly object _lock = new();
   private readonly AudioManager _audioManager = new();
@@ -18,44 +18,64 @@ public class AndroidAudioPlaybackService : IAudioPlaybackService
 
   public Task PlayAsync(string filePath, int volume, Action? onStarted = null, Action? onEnded = null, Action<string>? onError = null)
   {
-    try
+    return Task.Run(() =>
     {
-      IAudioPlayer player = _audioManager.CreatePlayer(filePath);
-      player.Volume = volume / 100.0;
-
-      int completed = 0;
-      (IAudioPlayer Player, Action Complete) entry = default;
-
-      void CompletePlayback()
+      IAudioPlayer? player = null;
+      Action? completeAction = null;
+      try
       {
-        if (Interlocked.Exchange(ref completed, 1) != 0) return;
+        player = _audioManager.CreatePlayer(filePath);
+        player.Volume = volume / 100.0;
 
-        lock (_lock)
+        int completed = 0;
+        (IAudioPlayer Player, Action Complete) entry = default;
+        EventHandler? onPlaybackEnded = null;
+
+        void CompletePlayback()
         {
-          _playingSounds.Remove(entry);
+          if (Interlocked.Exchange(ref completed, 1) != 0) return;
+
+          lock (_lock)
+          {
+            _playingSounds.Remove(entry);
+          }
+
+          if (onPlaybackEnded != null)
+          {
+            player.PlaybackEnded -= onPlaybackEnded;
+          }
+
+          player.Dispose();
+          onEnded?.Invoke();
         }
 
-        player.Dispose();
-        onEnded?.Invoke();
-      }
+        completeAction = CompletePlayback;
+        onPlaybackEnded = (_, _) => CompletePlayback();
+        entry = (player, CompletePlayback);
+        lock (_lock)
+        {
+          _playingSounds.Add(entry);
+        }
 
-      entry = (player, CompletePlayback);
-      lock (_lock)
+        player.PlaybackEnded += onPlaybackEnded;
+        onStarted?.Invoke();
+        player.Play();
+      }
+      catch (Exception ex)
       {
-        _playingSounds.Add(entry);
+        if (completeAction != null)
+        {
+          completeAction();
+        }
+        else
+        {
+          player?.Dispose();
+          onEnded?.Invoke();
+        }
+
+        onError?.Invoke(ex.Message);
       }
-
-      player.PlaybackEnded += (_, _) => CompletePlayback();
-      onStarted?.Invoke();
-      player.Play();
-    }
-    catch (Exception ex)
-    {
-      onError?.Invoke(ex.Message);
-      onEnded?.Invoke();
-    }
-
-    return Task.CompletedTask;
+    });
   }
 
   public void StopAll()
@@ -77,5 +97,11 @@ public class AndroidAudioPlaybackService : IAudioPlaybackService
         complete();
       }
     }
+  }
+
+  public void Dispose()
+  {
+    StopAll();
+    GC.SuppressFinalize(this);
   }
 }

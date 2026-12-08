@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
+using JabberJay.Models;
 
 namespace JabberJay.Platforms.Windows;
 
@@ -48,12 +51,13 @@ public class SoundboardServer : IDisposable
         try
         {
             listener.Start();
-            Console.WriteLine($"Server started. Listening on port {port}...");
+            Debug.WriteLine($"Server started. Listening on port {port}...");
 
             while (!token.IsCancellationRequested)
             {
                 TcpClient client = await listener.AcceptTcpClientAsync(token);
-                Console.WriteLine("Client connected.");
+                client.NoDelay = true;
+                Debug.WriteLine("Client connected.");
 
                 // Process client connection without blocking new connections
                 _ = HandleClientAsync(client, token);
@@ -61,11 +65,11 @@ public class SoundboardServer : IDisposable
         }
         catch (OperationCanceledException)
         {
-            Console.WriteLine("Server stopping due to cancellation request.");
+            Debug.WriteLine("Server stopping due to cancellation request.");
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Server error: {ex.Message}");
+            Debug.WriteLine($"Server error: {ex.Message}");
         }
         finally
         {
@@ -86,21 +90,21 @@ public class SoundboardServer : IDisposable
                 string? receivedCommand = await reader.ReadLineAsync(token);
                 if (receivedCommand == null)
                 {
-                    Console.WriteLine("Client disconnected.");
+                    Debug.WriteLine("Client disconnected.");
                     break;
                 }
 
                 receivedCommand = receivedCommand.Trim();
-                Console.WriteLine($"Received command: {receivedCommand}");
+                Debug.WriteLine($"Received command: {receivedCommand}");
 
                 if (receivedCommand == "GET_SOUND_LIST")
                 {
                     var soundFiles = _getSoundFilesAction.Invoke();
-                    var fileListString = string.Join("|", soundFiles);
+                    var fileListJson = JsonSerializer.Serialize(soundFiles, AudioJsonContext.Default.ListString);
 
-                    // Send entire list as a single line terminated by a newline
-                    await writer.WriteLineAsync(fileListString);
-                    Console.WriteLine($"Sent {soundFiles.Count} sound files to client.");
+                    // Send entire list as a single-line JSON array terminated by a newline
+                    await writer.WriteLineAsync(fileListJson);
+                    Debug.WriteLine($"Sent {soundFiles.Count} sound files to client.");
                 }
                 else if (receivedCommand == "STOP")
                 {
@@ -108,8 +112,15 @@ public class SoundboardServer : IDisposable
                 }
                 else
                 {
-                    if (File.Exists(receivedCommand))
-                        PlaySoundAction?.Invoke(receivedCommand);
+                    string? allowedPath = ResolveAllowedSoundPath(receivedCommand);
+                    if (allowedPath != null && File.Exists(allowedPath))
+                    {
+                        PlaySoundAction?.Invoke(allowedPath);
+                    }
+                    else
+                    {
+                        Debug.WriteLine($"Ignored unauthorized or missing sound command: {receivedCommand}");
+                    }
                 }
             }
         }
@@ -118,11 +129,59 @@ public class SoundboardServer : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Client handling error: {ex.Message}");
+            Debug.WriteLine($"Client handling error: {ex.Message}");
         }
         finally
         {
             client.Close();
+        }
+    }
+
+    private string? ResolveAllowedSoundPath(string requestedCommand)
+    {
+        if (string.IsNullOrWhiteSpace(requestedCommand))
+        {
+            return null;
+        }
+
+        List<string> allowedFiles = _getSoundFilesAction.Invoke();
+        string? requestedFullPath = TryGetFullPath(requestedCommand);
+        bool hasDirectorySeparator = requestedCommand.Contains('\\') || requestedCommand.Contains('/');
+
+        foreach (string allowedFile in allowedFiles)
+        {
+            if (string.Equals(allowedFile, requestedCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                return allowedFile;
+            }
+
+            if (requestedFullPath != null)
+            {
+                string? allowedFullPath = TryGetFullPath(allowedFile);
+                if (allowedFullPath != null && string.Equals(allowedFullPath, requestedFullPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    return allowedFile;
+                }
+            }
+
+            if (!hasDirectorySeparator && string.Equals(Path.GetFileName(allowedFile), requestedCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                return allowedFile;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? TryGetFullPath(string path)
+    {
+        try
+        {
+            return Path.GetFullPath(path);
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 
@@ -167,18 +226,5 @@ public class SoundboardServer : IDisposable
         }
 
         GC.SuppressFinalize(this);
-    }
-
-    public static string GetLocalIpAddress()
-    {
-        var host = Dns.GetHostEntry(Dns.GetHostName());
-        foreach (var ip in host.AddressList)
-        {
-            if (ip.AddressFamily == AddressFamily.InterNetwork)
-            {
-                return ip.ToString();
-            }
-        }
-        return "127.0.0.1";
     }
 }

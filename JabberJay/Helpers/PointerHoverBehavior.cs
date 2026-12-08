@@ -1,3 +1,5 @@
+using System.Collections.Specialized;
+
 namespace JabberJay.Helpers;
 
 public class PointerHoverBehavior : Behavior<View>
@@ -12,10 +14,31 @@ public class PointerHoverBehavior : Behavior<View>
     BindableProperty.Create(nameof(PressColor), typeof(Color), typeof(PointerHoverBehavior));
 
   public static readonly BindableProperty AnimationSpeedProperty =
-    BindableProperty.Create(nameof(AnimationSpeed), typeof(uint), typeof(PointerHoverBehavior), 125u);
+    BindableProperty.Create(nameof(AnimationSpeed), typeof(uint), typeof(PointerHoverBehavior), 160u);
 
+  public static readonly BindableProperty EnableScaleEffectProperty =
+    BindableProperty.Create(nameof(EnableScaleEffect), typeof(bool), typeof(PointerHoverBehavior), true);
+
+  public static readonly BindableProperty HoverScaleProperty =
+    BindableProperty.Create(nameof(HoverScale), typeof(double), typeof(PointerHoverBehavior), 1.0);
+
+  public static readonly BindableProperty PressScaleProperty =
+    BindableProperty.Create(nameof(PressScale), typeof(double), typeof(PointerHoverBehavior), 0.972);
+
+  public static readonly BindableProperty ScaleTargetProperty =
+    BindableProperty.Create(nameof(ScaleTarget), typeof(VisualElement), typeof(PointerHoverBehavior));
+
+  public static readonly BindableProperty HapticStyleProperty =
+    BindableProperty.Create(nameof(HapticStyle), typeof(HapticStyle), typeof(PointerHoverBehavior), HapticStyle.Click);
+
+  private readonly List<TapGestureRecognizer> _subscribedTaps = [];
   private View? _attachedView;
   private PointerGestureRecognizer? _gestureRecognizer;
+  private INotifyCollectionChanged? _gestureCollection;
+  private bool _isPointerOver;
+  private bool _isPressed;
+  private Point? _pressOrigin;
+  private long _lastPointerReleaseTicks;
 
   public Color? NormalColor
   {
@@ -41,6 +64,38 @@ public class PointerHoverBehavior : Behavior<View>
     set => SetValue(AnimationSpeedProperty, value);
   }
 
+  public bool EnableScaleEffect
+  {
+    get => (bool)GetValue(EnableScaleEffectProperty);
+    set => SetValue(EnableScaleEffectProperty, value);
+  }
+
+  public double HoverScale
+  {
+    get => (double)GetValue(HoverScaleProperty);
+    set => SetValue(HoverScaleProperty, value);
+  }
+
+  public double PressScale
+  {
+    get => (double)GetValue(PressScaleProperty);
+    set => SetValue(PressScaleProperty, value);
+  }
+
+  public VisualElement? ScaleTarget
+  {
+    get => (VisualElement?)GetValue(ScaleTargetProperty);
+    set => SetValue(ScaleTargetProperty, value);
+  }
+
+  public HapticStyle HapticStyle
+  {
+    get => (HapticStyle)GetValue(HapticStyleProperty);
+    set => SetValue(HapticStyleProperty, value);
+  }
+
+  private VisualElement? TargetElement => ScaleTarget ?? _attachedView;
+
   private static void OnNormalColorChanged(BindableObject bindable, object oldValue, object newValue)
   {
     if (bindable is PointerHoverBehavior behavior && behavior._attachedView != null && newValue is Color color)
@@ -62,17 +117,46 @@ public class PointerHoverBehavior : Behavior<View>
     _gestureRecognizer = new PointerGestureRecognizer();
     _gestureRecognizer.PointerEntered += OnPointerEntered;
     _gestureRecognizer.PointerExited += OnPointerExited;
+    _gestureRecognizer.PointerMoved += OnPointerMoved;
     _gestureRecognizer.PointerPressed += OnPointerPressed;
     _gestureRecognizer.PointerReleased += OnPointerReleased;
     bindable.GestureRecognizers.Add(_gestureRecognizer);
+
+    SyncTapRecognizers(bindable);
+    if (bindable.GestureRecognizers is INotifyCollectionChanged ncc)
+    {
+      _gestureCollection = ncc;
+      _gestureCollection.CollectionChanged += OnGestureRecognizersChanged;
+    }
   }
 
   protected override void OnDetachingFrom(View bindable)
   {
+    _isPointerOver = false;
+    _isPressed = false;
+    _pressOrigin = null;
+
+    if (_gestureCollection != null)
+    {
+      _gestureCollection.CollectionChanged -= OnGestureRecognizersChanged;
+      _gestureCollection = null;
+    }
+
+    ClearTapRecognizers();
+
+    bindable.AbortAnimation("ColorTo");
+    VisualElement? target = TargetElement;
+    if (target != null)
+    {
+      target.AbortAnimation("ScaleTo");
+      target.Scale = 1.0;
+    }
+
     if (_gestureRecognizer != null)
     {
       _gestureRecognizer.PointerEntered -= OnPointerEntered;
       _gestureRecognizer.PointerExited -= OnPointerExited;
+      _gestureRecognizer.PointerMoved -= OnPointerMoved;
       _gestureRecognizer.PointerPressed -= OnPointerPressed;
       _gestureRecognizer.PointerReleased -= OnPointerReleased;
       bindable.GestureRecognizers.Remove(_gestureRecognizer);
@@ -83,36 +167,210 @@ public class PointerHoverBehavior : Behavior<View>
     base.OnDetachingFrom(bindable);
   }
 
-  private async void OnPointerEntered(object? sender, PointerEventArgs e)
+  private void SyncTapRecognizers(View view)
   {
-    if (_attachedView != null && HoverColor != null)
+    foreach (IGestureRecognizer recognizer in view.GestureRecognizers)
     {
-      await _attachedView.ColorTo(HoverColor, AnimationSpeed);
+      if (recognizer is TapGestureRecognizer tap && !_subscribedTaps.Contains(tap))
+      {
+        tap.Tapped += OnTapTriggered;
+        _subscribedTaps.Add(tap);
+      }
     }
   }
 
-  private async void OnPointerExited(object? sender, PointerEventArgs e)
+  private void ClearTapRecognizers()
   {
-    if (_attachedView != null && NormalColor != null)
+    foreach (TapGestureRecognizer tap in _subscribedTaps)
     {
-      await _attachedView.ColorTo(NormalColor, AnimationSpeed);
+      tap.Tapped -= OnTapTriggered;
+    }
+
+    _subscribedTaps.Clear();
+  }
+
+  private void OnGestureRecognizersChanged(object? sender, NotifyCollectionChangedEventArgs e)
+  {
+    if (_attachedView == null)
+    {
+      return;
+    }
+
+    if (e.Action == NotifyCollectionChangedAction.Reset)
+    {
+      ClearTapRecognizers();
+      SyncTapRecognizers(_attachedView);
+      return;
+    }
+
+    if (e.OldItems != null)
+    {
+      foreach (object item in e.OldItems)
+      {
+        if (item is TapGestureRecognizer tap && _subscribedTaps.Remove(tap))
+        {
+          tap.Tapped -= OnTapTriggered;
+        }
+      }
+    }
+
+    if (e.NewItems != null)
+    {
+      foreach (object item in e.NewItems)
+      {
+        if (item is TapGestureRecognizer tap && !_subscribedTaps.Contains(tap))
+        {
+          tap.Tapped += OnTapTriggered;
+          _subscribedTaps.Add(tap);
+        }
+      }
+    }
+  }
+
+  private void OnTapTriggered(object? sender, TappedEventArgs e)
+  {
+    if (_attachedView == null)
+    {
+      return;
+    }
+
+    if (Environment.TickCount64 - _lastPointerReleaseTicks < 120)
+    {
+      return;
+    }
+
+    HapticsHelper.Trigger(HapticStyle, _attachedView);
+
+    Color? restColor = _isPointerOver ? (HoverColor ?? NormalColor) : NormalColor;
+    if (PressColor != null && restColor != null)
+    {
+      _attachedView.AnimateBackgroundColorPulse(PressColor, restColor, 90, 210);
+    }
+
+    if (EnableScaleEffect && TargetElement is VisualElement target)
+    {
+      double restScale = _isPointerOver ? HoverScale : 1.0;
+      target.AnimateResponsiveTap(PressScale, restScale);
+    }
+  }
+
+  private void OnPointerEntered(object? sender, PointerEventArgs e)
+  {
+    if (_attachedView == null) return;
+
+    _isPointerOver = true;
+
+    if (HoverColor != null)
+    {
+      _attachedView.AnimateBackgroundColorTo(HoverColor, AnimationSpeed, Easing.CubicOut);
+    }
+
+    if (EnableScaleEffect && Math.Abs(HoverScale - 1.0) > 0.001)
+    {
+      TargetElement?.AnimateScaleTo(HoverScale, 120, Easing.CubicOut);
+    }
+  }
+
+  private void OnPointerExited(object? sender, PointerEventArgs e)
+  {
+    if (_attachedView == null) return;
+
+    _isPointerOver = false;
+    _isPressed = false;
+    _pressOrigin = null;
+
+    if (NormalColor != null)
+    {
+      _attachedView.AnimateBackgroundColorTo(NormalColor, AnimationSpeed, Easing.CubicOut);
+    }
+
+    if (EnableScaleEffect)
+    {
+      TargetElement?.AnimateScaleTo(1.0, 180, Easing.CubicOut);
     }
   }
 
   private void OnPointerPressed(object? sender, PointerEventArgs e)
   {
-    if (_attachedView != null && PressColor != null)
+    if (_attachedView == null) return;
+
+    _isPressed = true;
+    _pressOrigin = e.GetPosition(_attachedView);
+
+    if (PressColor != null)
     {
-      _attachedView.BackgroundColor = PressColor;
+      _attachedView.AnimateBackgroundColorTo(PressColor, 90, Easing.CubicOut);
+    }
+
+    if (EnableScaleEffect)
+    {
+      TargetElement?.AnimateScaleTo(PressScale, 110, Easing.CubicOut);
     }
   }
 
-  private async void OnPointerReleased(object? sender, PointerEventArgs e)
+  private void OnPointerMoved(object? sender, PointerEventArgs e)
   {
-    Color? target = HoverColor ?? NormalColor;
-    if (_attachedView != null && target != null)
+    if (_attachedView == null || !_isPressed || _pressOrigin is not Point origin)
     {
-      await _attachedView.ColorTo(target, AnimationSpeed);
+      return;
+    }
+
+    Point? current = e.GetPosition(_attachedView);
+    if (current is null)
+    {
+      return;
+    }
+
+    if (Math.Abs(current.Value.X - origin.X) > 18 || Math.Abs(current.Value.Y - origin.Y) > 18)
+    {
+      _isPressed = false;
+      _pressOrigin = null;
+
+      Color? targetColor = _isPointerOver ? (HoverColor ?? NormalColor) : NormalColor;
+      if (targetColor != null)
+      {
+        _attachedView.AnimateBackgroundColorTo(targetColor, 180, Easing.CubicOut);
+      }
+
+      if (EnableScaleEffect)
+      {
+        double restScale = _isPointerOver ? HoverScale : 1.0;
+        TargetElement?.AnimateScaleTo(restScale, 180, Easing.CubicOut);
+      }
+    }
+  }
+
+  private void OnPointerReleased(object? sender, PointerEventArgs e)
+  {
+    if (_attachedView == null) return;
+
+    bool wasPressed = _isPressed;
+    _isPressed = false;
+    _pressOrigin = null;
+
+    if (wasPressed)
+    {
+      _lastPointerReleaseTicks = Environment.TickCount64;
+      HapticsHelper.Trigger(HapticStyle, _attachedView);
+    }
+
+    Color? targetColor = _isPointerOver ? (HoverColor ?? NormalColor) : NormalColor;
+    if (targetColor != null)
+    {
+      _attachedView.AnimateBackgroundColorTo(targetColor, 210, Easing.CubicOut);
+    }
+
+    if (EnableScaleEffect && TargetElement is VisualElement target)
+    {
+      double restScale = _isPointerOver ? HoverScale : 1.0;
+      if (wasPressed && target.Scale > PressScale + 0.012)
+      {
+        target.AnimateResponsiveTap(PressScale, restScale);
+      }
+      else
+      {
+        target.AnimateScaleTo(restScale, 220, Easing.CubicOut);
+      }
     }
   }
 }

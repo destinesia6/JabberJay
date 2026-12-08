@@ -1,39 +1,49 @@
+using System.Buffers;
+using System.Diagnostics;
 using System.Net;
-using System.Text;
+using System.Net.Http.Json;
 using System.Text.Json;
 using JabberJay.Models;
 
 namespace JabberJay.Services;
 
-public class ApiService
+public class ApiService : IDisposable
 {
-	private readonly HttpClient _httpClient = new() { BaseAddress = new Uri(_cloudRunBaseUrl)};
-	private const string _cloudRunBaseUrl = "https://jabberjay.aurorahub.uk";
+	private const string CloudRunBaseUrl = "https://jabberjay.aurorahub.uk";
+	private const int DownloadBufferSize = 81920;
 
-	public ApiService()
+	private readonly Lazy<HttpClient> _httpClient = new(() =>
 	{
-		_httpClient.DefaultRequestHeaders.Add("X-API-Key", Config.ApiKey);
-	}
+		SocketsHttpHandler handler = new()
+		{
+			PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+			AutomaticDecompression = DecompressionMethods.All
+		};
+		HttpClient client = new(handler)
+		{
+			BaseAddress = new Uri(CloudRunBaseUrl)
+		};
+		client.DefaultRequestHeaders.Add("X-API-Key", Config.ApiKey);
+		return client;
+	});
+
+	private HttpClient HttpClient => _httpClient.Value;
 
 	/// <summary>
 	/// Requests a signed download URL from the Cloud Run API.
 	/// </summary>
-	public async Task<AudioResponse?> RequestAudioDownloadUrl(string videoUrl)
+	public async Task<AudioResponse?> RequestAudioDownloadUrl(string videoUrl, CancellationToken cancellationToken = default)
 	{
 		AudioRequest requestData = new() { VideoUrl = videoUrl };
-		using StringContent jsonContent = new(
-			JsonSerializer.Serialize(requestData),
-			Encoding.UTF8,
-			"application/json"
-		);
+		using JsonContent jsonContent = JsonContent.Create(requestData, AudioJsonContext.Default.AudioRequest);
 
 		try
 		{
-			using HttpResponseMessage response = await _httpClient.PostAsync("/download-audio", jsonContent); // Endpoint path
-			response.EnsureSuccessStatusCode(); // Throws if status code is not 2xx
+			using HttpResponseMessage response = await HttpClient.PostAsync("/download-audio", jsonContent, cancellationToken);
+			response.EnsureSuccessStatusCode();
 
-			string jsonResponse = await response.Content.ReadAsStringAsync();
-			return JsonSerializer.Deserialize<AudioResponse>(jsonResponse);
+			await using Stream responseStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+			return await JsonSerializer.DeserializeAsync(responseStream, AudioJsonContext.Default.AudioResponse, cancellationToken);
 		}
 		catch (HttpRequestException ex)
 		{
@@ -58,15 +68,17 @@ public class ApiService
 	/// <param name="fileUrl">The URL to download from (e.g., signed GCS URL).</param>
 	/// <param name="outputDirectory">The local directory to save the file (e.g., FileSystem.AppDataDirectory).</param>
 	/// <param name="progress">Optional progress reporter for download.</param>
+	/// <param name="cancellationToken">Optional cancellation token.</param>
 	/// <returns>The full path to the downloaded file, or null if failed.</returns>
 	public async Task<string?> DownloadFile(
 		string fileUrl,
 		string outputDirectory,
-		IProgress<DownloadProgress>? progress = null)
+		IProgress<DownloadProgress>? progress = null,
+		CancellationToken cancellationToken = default)
 	{
+		byte[]? buffer = null;
 		try
 		{
-			// Ensure the output directory exists
 			if (!Directory.Exists(outputDirectory))
 			{
 				Directory.CreateDirectory(outputDirectory);
@@ -82,50 +94,74 @@ public class ApiService
 			int fileNameLength = nameWithoutExtension.LastIndexOf('_');
 			const int fileNameMaxLength = 35;
 			if (fileNameLength > fileNameMaxLength) fileNameLength = fileNameMaxLength;
-            
-			string targetFileName = fileNameLength > 0 ? nameWithoutExtension[..fileNameLength] + Path.GetExtension(originalFileName) 
+
+			string targetFileName = fileNameLength > 0 ? nameWithoutExtension[..fileNameLength] + Path.GetExtension(originalFileName)
 				: originalFileName;
-            
+
 			string filePath = Path.Combine(outputDirectory, targetFileName);
 
 			if (File.Exists(filePath)) return null;
 
+			using HttpResponseMessage response = await HttpClient.GetAsync(fileUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+			response.EnsureSuccessStatusCode();
 
-			using (HttpResponseMessage response = await _httpClient.GetAsync(fileUrl, HttpCompletionOption.ResponseHeadersRead))
+			long? totalBytes = response.Content.Headers.ContentLength;
+			long totalBytesRead = 0;
+			buffer = ArrayPool<byte>.Shared.Rent(DownloadBufferSize);
+
+			long lastReportTimestamp = 0;
+			TimeSpan minReportInterval = TimeSpan.FromMilliseconds(75);
+
+			await using Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+			await using FileStream fileStream = new(
+				filePath,
+				FileMode.Create,
+				FileAccess.Write,
+				FileShare.None,
+				DownloadBufferSize,
+				FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+			int bytesRead;
+			while ((bytesRead = await stream.ReadAsync(buffer.AsMemory(0, DownloadBufferSize), cancellationToken)) > 0)
 			{
-				response.EnsureSuccessStatusCode();
+				await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+				totalBytesRead += bytesRead;
 
-				long? totalBytes = response.Content.Headers.ContentLength;
-				long totalBytesRead = 0;
-				byte[] buffer = new byte[8192]; // 8KB buffer
+				if (progress == null || !totalBytes.HasValue || totalBytes.Value <= 0) continue;
 
-				await using (Stream stream = await response.Content.ReadAsStreamAsync())
+				long now = Stopwatch.GetTimestamp();
+				if (totalBytesRead >= totalBytes.Value || lastReportTimestamp == 0 || Stopwatch.GetElapsedTime(lastReportTimestamp, now) >= minReportInterval)
 				{
-					await using (FileStream fileStream = new(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
-					{
-						int bytesRead;
-						while ((bytesRead = await stream.ReadAsync(buffer)) > 0)
-						{
-							await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead));
-							totalBytesRead += bytesRead;
-
-							if (progress == null || !totalBytes.HasValue) continue;
-							// Calculate progress as a percentage (0.0 to 1.0)
-							double currentProgress = (double)totalBytesRead / totalBytes.Value;
-							progress.Report(new DownloadProgress(currentProgress, totalBytesRead, totalBytes.Value));
-						}
-					}
+					lastReportTimestamp = now;
+					double currentProgress = (double)totalBytesRead / totalBytes.Value;
+					progress.Report(new DownloadProgress(currentProgress, totalBytesRead, totalBytes.Value));
 				}
 			}
 
 			Console.WriteLine($"File downloaded to: {filePath}");
-			return filePath; // Return the path where the file was saved
+			return filePath;
 		}
 		catch (Exception ex)
 		{
 			Console.WriteLine($"Error downloading file: {ex.Message}");
 			return null;
 		}
+		finally
+		{
+			if (buffer != null)
+			{
+				ArrayPool<byte>.Shared.Return(buffer);
+			}
+		}
+	}
+
+	public void Dispose()
+	{
+		if (_httpClient.IsValueCreated)
+		{
+			_httpClient.Value.Dispose();
+		}
+		GC.SuppressFinalize(this);
 	}
 }
 

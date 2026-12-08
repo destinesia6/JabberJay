@@ -4,7 +4,7 @@ using NAudio.Wave;
 
 namespace JabberJay.Platforms.Windows;
 
-public class WindowsAudioPlaybackService : IAudioPlaybackService
+public class WindowsAudioPlaybackService : IAudioPlaybackService, IDisposable
 {
   private readonly object _lock = new();
   private readonly List<WaveOutEvent> _playingSounds = [];
@@ -13,8 +13,9 @@ public class WindowsAudioPlaybackService : IAudioPlaybackService
 
   public IReadOnlyList<AudioOutputDevice> GetOutputDevices()
   {
-    List<AudioOutputDevice> devices = [];
-    for (int n = 0; n < WaveOut.DeviceCount; n++)
+    int count = WaveOut.DeviceCount;
+    List<AudioOutputDevice> devices = new(count);
+    for (int n = 0; n < count; n++)
     {
       WaveOutCapabilities caps = WaveOut.GetCapabilities(n);
       devices.Add(new AudioOutputDevice
@@ -33,60 +34,102 @@ public class WindowsAudioPlaybackService : IAudioPlaybackService
     return voicemeeter ?? devices.FirstOrDefault();
   }
 
-  public async Task PlayAsync(string filePath, int volume, Action? onStarted = null, Action? onEnded = null, Action<string>? onError = null)
+  public Task PlayAsync(string filePath, int volume, Action? onStarted = null, Action? onEnded = null, Action<string>? onError = null)
   {
-    if (SelectedDeviceNumber == -1)
+    return Task.Run(async () =>
     {
-      IReadOnlyList<AudioOutputDevice> devices = GetOutputDevices();
-      AudioOutputDevice? fallback = GetDefaultOutputDevice(devices);
-      if (fallback != null)
+      int deviceNumber = SelectedDeviceNumber;
+      if (deviceNumber == -1)
       {
-        SelectedDeviceNumber = fallback.DeviceNumber;
+        IReadOnlyList<AudioOutputDevice> devices = GetOutputDevices();
+        AudioOutputDevice? fallback = GetDefaultOutputDevice(devices);
+        if (fallback != null)
+        {
+          deviceNumber = fallback.DeviceNumber;
+          SelectedDeviceNumber = deviceNumber;
+        }
       }
-    }
 
-    if (SelectedDeviceNumber == -1)
-    {
-      onError?.Invoke("Output not found.");
-      return;
-    }
-
-    WaveOutEvent? outputDevice = null;
-    try
-    {
-      outputDevice = new WaveOutEvent { DeviceNumber = SelectedDeviceNumber };
-      await using AudioFileReader audioFileReader = new(filePath);
-      audioFileReader.Volume = volume / 100f;
-      outputDevice.Init(audioFileReader);
-      lock (_lock)
+      if (deviceNumber == -1)
       {
-        _playingSounds.Add(outputDevice);
+        onError?.Invoke("Output not found.");
+        return;
       }
-      outputDevice.Play();
-      onStarted?.Invoke();
 
-      while (outputDevice.PlaybackState == PlaybackState.Playing)
+      WaveOutEvent? outputDevice = null;
+      AudioFileReader? audioFileReader = null;
+      EventHandler<StoppedEventArgs>? onStopped = null;
+      bool addedToPlaying = false;
+
+      try
       {
-        await Task.Delay(100);
-      }
-    }
-    catch (Exception ex)
-    {
-      onError?.Invoke(ex.Message);
-    }
-    finally
-    {
-      if (outputDevice != null)
-      {
+        outputDevice = new WaveOutEvent { DeviceNumber = deviceNumber };
+        audioFileReader = new AudioFileReader(filePath)
+        {
+          Volume = volume / 100f
+        };
+        outputDevice.Init(audioFileReader);
+
+        TaskCompletionSource<StoppedEventArgs?> stoppedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        onStopped = (_, args) => stoppedTcs.TrySetResult(args);
+        outputDevice.PlaybackStopped += onStopped;
+
         lock (_lock)
         {
-          _playingSounds.Remove(outputDevice);
+          _playingSounds.Add(outputDevice);
+          addedToPlaying = true;
         }
-        outputDevice.Stop();
-        outputDevice.Dispose();
+
+        outputDevice.Play();
+        onStarted?.Invoke();
+
+        if (outputDevice.PlaybackState == PlaybackState.Stopped)
+        {
+          stoppedTcs.TrySetResult(null);
+        }
+
+        StoppedEventArgs? stoppedArgs = await stoppedTcs.Task.ConfigureAwait(false);
+        if (stoppedArgs?.Exception != null)
+        {
+          onError?.Invoke(stoppedArgs.Exception.Message);
+        }
       }
-      onEnded?.Invoke();
-    }
+      catch (Exception ex)
+      {
+        onError?.Invoke(ex.Message);
+      }
+      finally
+      {
+        if (outputDevice != null)
+        {
+          if (addedToPlaying)
+          {
+            lock (_lock)
+            {
+              _playingSounds.Remove(outputDevice);
+            }
+          }
+
+          if (onStopped != null)
+          {
+            outputDevice.PlaybackStopped -= onStopped;
+          }
+
+          try
+          {
+            outputDevice.Stop();
+          }
+          catch (ObjectDisposedException)
+          {
+          }
+
+          outputDevice.Dispose();
+        }
+
+        audioFileReader?.Dispose();
+        onEnded?.Invoke();
+      }
+    });
   }
 
   public void StopAll()
@@ -99,7 +142,19 @@ public class WindowsAudioPlaybackService : IAudioPlaybackService
 
     foreach (WaveOutEvent sound in snapshot)
     {
-      sound.Stop();
+      try
+      {
+        sound.Stop();
+      }
+      catch (ObjectDisposedException)
+      {
+      }
     }
+  }
+
+  public void Dispose()
+  {
+    StopAll();
+    GC.SuppressFinalize(this);
   }
 }

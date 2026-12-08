@@ -2,7 +2,7 @@ using JabberJay.Services;
 
 namespace JabberJay.Platforms.Android;
 
-public class AndroidRemoteControlService : IRemoteControlService
+public class AndroidRemoteControlService : IRemoteControlService, IDisposable
 {
   private readonly SoundboardClient _client = new();
 
@@ -25,4 +25,10 @@ public class AndroidRemoteControlService : IRemoteControlService
   public Task<bool> SendRemoteCommandAsync(string command) => _client.SendCommandAsync(command);
 
   public void DisconnectClient() => _client.Disconnect();
+
+  public void Dispose()
+  {
+    _client.Dispose();
+    GC.SuppressFinalize(this);
+  }
 }

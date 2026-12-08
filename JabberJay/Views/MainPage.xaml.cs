@@ -1,14 +1,14 @@
-﻿using System.Diagnostics;
-using CommunityToolkit.Maui.Views;
+﻿using System.ComponentModel;
+using System.Diagnostics;
 using CommunityToolkit.Mvvm.Input;
-using H.NotifyIcon;
+using JabberJay.Helpers;
 using JabberJay.Models;
 #if WINDOWS
+using H.NotifyIcon;
 using JabberJay.Platforms.Windows;
 #endif
 using JabberJay.Services;
 using JabberJay.ViewModels;
-using JabberJay.Views.Popups;
 using NetSparkleUpdater;
 using NetSparkleUpdater.Events;
 
@@ -16,12 +16,24 @@ namespace JabberJay.Views;
 
 public partial class MainPage : ContentPage
 {
+  private static readonly FilePickerFileType AudioFileTypes = new(new Dictionary<DevicePlatform, IEnumerable<string>>
+  {
+    { DevicePlatform.WinUI, [".mp3", ".wav"] },
+    { DevicePlatform.Android, ["audio/mpeg"] },
+    { DevicePlatform.iOS, ["public.mp3"] }
+  });
+
   private readonly MainViewModel _viewModel;
   private readonly IDialogService _dialogService;
 
+  private CancellationTokenSource? _toastCts;
+  private bool _isSettingsOpen;
+
 #if WINDOWS
-  private TaskbarIcon _trayPopup = new();
+  private TaskbarIcon? _trayPopup;
 #endif
+
+  public MainViewModel ViewModel => _viewModel;
 
   public MainPage(MainViewModel viewModel, IDialogService dialogService)
   {
@@ -30,9 +42,7 @@ public partial class MainPage : ContentPage
     _dialogService = dialogService;
     BindingContext = _viewModel;
 
-    _viewModel.RenameRequested += OnRenameRequested;
-    _viewModel.VolumeRequested += OnVolumeRequested;
-    _viewModel.RemoveRequested += OnRemoveRequested;
+    _viewModel.PropertyChanged += OnViewModelPropertyChanged;
     _viewModel.UpdateAvailable += OnUpdateAvailable;
     _viewModel.UpdateDownloadStarted += (_, _) => MainThread.BeginInvokeOnMainThread(() =>
     {
@@ -44,29 +54,112 @@ public partial class MainPage : ContentPage
       _viewModel.DownloadProgress = progress;
     });
     _viewModel.UpdateDownloadFinished += OnUpdateDownloadFinished;
-    _viewModel.UpdateDownloadFailed += (_, _) => _ = _dialogService.ShowAlertAsync("Error", "Failed to download update");
-    _viewModel.ErrorOccurred += (_, err) => _ = _dialogService.ShowAlertAsync(err.Title, err.Message);
+    _viewModel.UpdateDownloadFailed += (_, _) => MainThread.BeginInvokeOnMainThread(() => ShowToast("Failed to download update", isError: true));
+    _viewModel.ErrorOccurred += (_, err) => MainThread.BeginInvokeOnMainThread(() => ShowToast($"{err.Title}: {err.Message}", isError: true));
 
 #if WINDOWS
     AddTrayIcon();
-    PageContainer.Children.Remove(_trayPopup);
-    AppClosingHandler.PageHide += ShowTrayIcon;
+    AppClosingHandler.PageHide += OnPageHidden;
 #endif
 
-    MainThread.BeginInvokeOnMainThread(() =>
+    _ = InitializePageAsync();
+  }
+
+  private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+  {
+    if (e.PropertyName is nameof(MainViewModel.IsBindingStopKey) or nameof(MainViewModel.HasStopBinding))
     {
-      _viewModel.Initialize();
+      MainThread.BeginInvokeOnMainThread(UpdateStopBindVisualState);
+    }
+  }
+
+  private void UpdateStopBindVisualState()
+  {
+    if (!_viewModel.ShowKeyBindings)
+    {
+      return;
+    }
+
+    StopBindBorder.StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle
+    {
+      CornerRadius = _viewModel.HasStopBinding ? new CornerRadius(0) : new CornerRadius(0, 9, 0, 9)
+    };
+
+    Color? targetColor = _viewModel.IsBindingStopKey
+      ? (Application.Current?.Resources.TryGetValue("BindingHighlightColor", out object? val) == true && val is Color c ? c : null)
+      : StopBindHoverBehavior.NormalColor;
+
+    if (targetColor != null)
+    {
+      StopBindBorder.AnimateBackgroundColorTo(targetColor, 140);
+    }
+  }
+
+  private async Task InitializePageAsync()
+  {
+    try
+    {
+      await _viewModel.InitializeAsync();
+      UpdateStopBindVisualState();
+      UpdateResponsiveCardWidth(SoundScrollView.Width);
       if (_viewModel.ShowServerControls && !_viewModel.HasLocalDownloader)
       {
         ImportSound.IsEnabled = false;
+        ImportSound.Opacity = 0.45;
       }
-    });
+    }
+    catch (Exception ex)
+    {
+      ShowToast($"Initialization error: {ex.Message}", isError: true);
+    }
+  }
+
+  protected override void OnAppearing()
+  {
+    base.OnAppearing();
+    UpdateResponsiveCardWidth(SoundScrollView.Width);
+#if WINDOWS
+    ShowTrayIcon(null, null);
+#endif
+  }
+
+  private void OnSoundBoardSizeChanged(object? sender, EventArgs e)
+  {
+    UpdateResponsiveCardWidth(SoundScrollView.Width);
+  }
+
+  private void UpdateResponsiveCardWidth(double containerWidth)
+  {
+    if (containerWidth <= 0 || double.IsNaN(containerWidth))
+    {
+      return;
+    }
+
+#if ANDROID
+    const double horizontalPadding = 12.0;
+    const double cardHorizontalMargin = 8.0;
+    double available = containerWidth - horizontalPadding;
+    int columns = Math.Clamp((int)Math.Floor(available / 134.0), 3, 8);
+    double computed = Math.Max(92.0, Math.Floor((available - 2.0) / columns) - cardHorizontalMargin);
+#else
+    const double horizontalPadding = 24.0;
+    const double cardHorizontalMargin = 12.0;
+    double available = containerWidth - horizontalPadding;
+    int minCols = available < 480 ? 1 : 2;
+    int columns = Math.Clamp((int)Math.Floor(available / 248.0), minCols, 10);
+    double computed = Math.Max(200.0, Math.Floor((available - 2.0) / columns) - cardHorizontalMargin);
+#endif
+
+    if (Math.Abs(_viewModel.CardWidth - computed) >= 0.5)
+    {
+      _viewModel.CardWidth = computed;
+    }
   }
 
 #if WINDOWS
-  protected override void OnAppearing()
+  private void OnPageHidden(object? sender, EventArgs? e)
   {
-    MainThread.BeginInvokeOnMainThread(() => ShowTrayIcon(null, null));
+    ShowTrayIcon(sender, e);
   }
 
   private void AddTrayIcon()
@@ -89,7 +182,7 @@ public partial class MainPage : ContentPage
 
   private void ShowTrayIcon(object? sender, EventArgs? e)
   {
-    if (!PageContainer.Contains(_trayPopup))
+    if (_trayPopup != null && !PageContainer.Contains(_trayPopup))
     {
       PageContainer.Children.Add(_trayPopup);
     }
@@ -101,12 +194,55 @@ public partial class MainPage : ContentPage
   {
 #if WINDOWS
     AppClosingHandler.ShowApp();
-    _trayPopup.IsEnabled = false;
+    if (_trayPopup != null)
+    {
+      _trayPopup.IsEnabled = false;
+    }
 #endif
   }
 
   [RelayCommand]
-  public void CloseApp() => _viewModel.CloseApp();
+  public void CloseApp()
+  {
+    _viewModel.CloseApp();
+  }
+
+  private void ShowToast(string message, bool isError = false)
+  {
+    _toastCts?.Cancel();
+    _toastCts?.Dispose();
+
+    if (Application.Current?.Resources.TryGetValue(isError ? "StopButtonColor" : "StatusOnlineColor", out object? colorObj) == true &&
+        colorObj is Color dotColor)
+    {
+      ToastDot.Color = dotColor;
+    }
+
+    ToastLabel.Text = message;
+    ToastBanner.AnimateToastToggle(true);
+
+    CancellationTokenSource cts = new();
+    _toastCts = cts;
+    _ = AutoHideToastAsync(cts.Token);
+  }
+
+  private async Task AutoHideToastAsync(CancellationToken token)
+  {
+    try
+    {
+      await Task.Delay(3200, token);
+      MainThread.BeginInvokeOnMainThread(() =>
+      {
+        if (!token.IsCancellationRequested)
+        {
+          ToastBanner.AnimateToastToggle(false);
+        }
+      });
+    }
+    catch (OperationCanceledException)
+    {
+    }
+  }
 
   private void OnUpdateAvailable(object? sender, AppCastItem latestVersion)
   {
@@ -156,104 +292,239 @@ public partial class MainPage : ContentPage
     }
     catch (Exception ex)
     {
-      _ = _dialogService.ShowAlertAsync("Error", $"Failed to launch installer: {ex.Message}");
+      ShowToast($"Failed to launch installer: {ex.Message}", isError: true);
     }
   }
 
-  public Task ReloadAppDataAsync()
+  public async Task ReloadAppDataAsync()
   {
     if (!MainThread.IsMainThread)
     {
-      return MainThread.InvokeOnMainThreadAsync(ReloadAppDataAsync);
+      await MainThread.InvokeOnMainThreadAsync(ReloadAppDataAsync);
+      return;
     }
 
-    _viewModel.ReloadAppData();
+    await _viewModel.ReloadAppDataAsync();
+    UpdateStopBindVisualState();
     SoundButtonPanel.InvalidateMeasure();
     StopContainer.InvalidateMeasure();
-    return Task.CompletedTask;
   }
 
-  public void ShowSettings(object sender, TappedEventArgs e)
+  public void ShowSettings(object? sender, TappedEventArgs e)
   {
-    this.ShowPopup(new SettingsPopup(
-      _viewModel.SettingsStore,
-      _viewModel.BackupService,
-      _dialogService,
-      _viewModel.StopPlayback,
-      ReloadAppDataAsync));
+    if (_isSettingsOpen)
+    {
+      CloseSettingsDrawer();
+      return;
+    }
+
+    AppConfig config = _viewModel.SettingsStore.LoadNetSettings();
+    SettingsPortInput.Text = config.Port.ToString();
+    SettingsIpInput.Text = config.IpAddress;
+
+    _isSettingsOpen = true;
+    SettingsDrawer.AnimateDrawerToggle(SettingsScrim, true);
   }
 
-  private async void AddSoundButton_Clicked(object sender, EventArgs e)
+  private void CloseSettingsDrawer()
+  {
+    if (!_isSettingsOpen)
+    {
+      return;
+    }
+
+    _isSettingsOpen = false;
+    SettingsDrawer.AnimateDrawerToggle(SettingsScrim, false);
+  }
+
+  private void OnSettingsClose(object? sender, TappedEventArgs e) => CloseSettingsDrawer();
+
+  private async void OnSettingsExportClicked(object? sender, TappedEventArgs e)
   {
     try
     {
-      FileResult? result = await FilePicker.PickAsync(new PickOptions
+      if (!_viewModel.BackupService.HasAppData())
       {
-        PickerTitle = "Select a sound file",
-        FileTypes = new FilePickerFileType(new Dictionary<DevicePlatform, IEnumerable<string>>
-        {
-          { DevicePlatform.WinUI, [".mp3", ".wav"] },
-          { DevicePlatform.Android, ["audio/mpeg"] },
-          { DevicePlatform.iOS, ["public.mp3"] }
-        })
+        ShowToast("AppData directory is empty", isError: true);
+        return;
+      }
+
+      string zipName = $"JabberJay_Config_{DateTime.Now:yyyyMMdd_HHmmss}.zip";
+      string? destinationPath = await _viewModel.BackupService.PickSaveLocationAsync(zipName);
+      if (string.IsNullOrEmpty(destinationPath)) return;
+
+      SettingsExportLabel.Text = "Exporting...";
+      await _viewModel.BackupService.CreateBackupAsync(destinationPath);
+      SettingsExportLabel.Text = "Export";
+
+      ShowToast(DeviceInfo.Platform == DevicePlatform.WinUI
+        ? "Backup exported successfully"
+        : "Backup ready to share");
+    }
+    catch (Exception ex)
+    {
+      SettingsExportLabel.Text = "Export";
+      ShowToast($"Export failed: {ex.Message}", isError: true);
+    }
+  }
+
+  private async void OnSettingsImportClicked(object? sender, TappedEventArgs e)
+  {
+    try
+    {
+      string? zipFilePath = await _viewModel.BackupService.PickImportFileAsync();
+      if (string.IsNullOrEmpty(zipFilePath)) return;
+
+      SettingsImportLabel.Text = "Validating...";
+      bool isValid = await Task.Run(() => _viewModel.BackupService.ValidateBackupZip(zipFilePath));
+      if (!isValid)
+      {
+        SettingsImportLabel.Text = "Import";
+        ShowToast("Selected backup archive is invalid", isError: true);
+        return;
+      }
+
+      SettingsImportLabel.Text = "Import";
+      bool confirm = await _dialogService.ShowConfirmAsync(
+        "Confirm Restore",
+        "Restoring a backup will replace your current app data files. Do you want to continue?");
+      if (!confirm) return;
+
+      SettingsImportLabel.Text = "Restoring...";
+      _viewModel.StopPlayback();
+      await _viewModel.BackupService.RestoreBackupAsync(zipFilePath);
+      SettingsImportLabel.Text = "Import";
+
+      CloseSettingsDrawer();
+      await ReloadAppDataAsync();
+      ShowToast("Backup restored successfully");
+    }
+    catch (Exception ex)
+    {
+      SettingsImportLabel.Text = "Import";
+      ShowToast($"Restore failed: {ex.Message}", isError: true);
+    }
+  }
+
+  private void OnSettingsSaveClicked(object? sender, TappedEventArgs e)
+  {
+    if (!int.TryParse(SettingsPortInput.Text, out int port) || port is < 1 or > 65535)
+    {
+      ShowToast("Please enter a valid port (1-65535)", isError: true);
+      return;
+    }
+
+    AppConfig latest = _viewModel.SettingsStore.LoadNetSettings();
+    latest.Port = port;
+    latest.IpAddress = SettingsIpInput.Text?.Trim() ?? string.Empty;
+    _viewModel.SettingsStore.SaveNetSettings(latest);
+
+    CloseSettingsDrawer();
+    ShowToast($"Settings saved (Port {port})");
+  }
+
+  private async void AddSoundButton_Clicked(object? sender, EventArgs e)
+  {
+    try
+    {
+      IEnumerable<FileResult>? results = await FilePicker.Default.PickMultipleAsync(new PickOptions
+      {
+        PickerTitle = "Select sound files",
+        FileTypes = AudioFileTypes
       });
 
-      if (result != null)
+      if (results == null)
       {
-        _viewModel.AddLocalSound(result.FullPath);
+        return;
+      }
+
+      List<string> filePaths = [];
+      foreach (FileResult? result in results)
+      {
+        if (!string.IsNullOrWhiteSpace(result?.FullPath))
+        {
+          filePaths.Add(result.FullPath);
+        }
+      }
+
+      if (filePaths.Count > 0)
+      {
+        IReadOnlyList<SoundItem> added = await _viewModel.AddLocalSoundsAsync(filePaths);
+        if (added.Count > 0)
+        {
+          ShowToast(added.Count == 1 ? $"Added '{added[0].DisplayName}'" : $"Added {added.Count} sounds");
+        }
       }
     }
     catch (Exception ex)
     {
-      await _dialogService.ShowAlertAsync("Error", $"Error picking or moving file: {ex.Message}");
+      ShowToast($"Error adding sound: {ex.Message}", isError: true);
     }
   }
 
-  private async void ImportSoundButton_Clicked(object sender, EventArgs e)
+  private void ImportSoundButton_Clicked(object? sender, EventArgs e)
+  {
+    bool show = !ImportBar.IsVisible;
+    if (show)
+    {
+      InlineImportUrlEntry.Text = string.Empty;
+      ImportBar.AnimateSheetToggle(true);
+      InlineImportUrlEntry.Focus();
+    }
+    else
+    {
+      ImportBar.AnimateSheetToggle(false);
+    }
+  }
+
+  private void OnInlineImportCancel(object? sender, TappedEventArgs e)
+  {
+    ImportBar.AnimateSheetToggle(false);
+  }
+
+  private async void OnInlineImportSubmit(object? sender, EventArgs e)
   {
     try
     {
-      string? url = await this.ShowPopupAsync(new ImportSoundPopup()) as string;
-      if (url is null) return;
-
+      string url = InlineImportUrlEntry.Text?.Trim() ?? string.Empty;
       if (string.IsNullOrWhiteSpace(url))
       {
-        await _dialogService.ShowAlertAsync("Error", "URL cannot be empty.");
+        ShowToast("URL cannot be empty", isError: true);
         return;
       }
 
       if (!Uri.TryCreate(url, UriKind.Absolute, out _))
       {
-        await _dialogService.ShowAlertAsync("Error", "URL is not valid.");
+        ShowToast("URL is not valid", isError: true);
         return;
       }
 
+      ImportBar.AnimateSheetToggle(false);
+
       if (_viewModel.ShowServerControls && !_viewModel.HasLocalDownloader)
       {
-        await _dialogService.ShowAlertAsync("Error", "yt-dlp downloader not found or configured. Using remote API, this will not work for youtube links.");
+        ShowToast("yt-dlp missing; using remote API", isError: true);
       }
 
       SoundImportResult result = await _viewModel.ImportSoundFromUrlAsync(url);
       if (result.Success)
       {
-        if (result.UsedCloudFallback && !string.IsNullOrEmpty(result.FilePath))
+        if (!string.IsNullOrEmpty(result.FilePath))
         {
-          await _dialogService.ShowAlertAsync("Download Complete",
-            $"'{Path.GetFileNameWithoutExtension(result.FilePath)}' has been downloaded!");
+          ShowToast($"Downloaded '{Path.GetFileNameWithoutExtension(result.FilePath)}'");
         }
         return;
       }
 
-      string title = result.AlreadyExists ? "Already Exists" : "Error";
-      await _dialogService.ShowAlertAsync(title, result.ErrorMessage ?? "Failed to import sound.");
+      ShowToast(result.ErrorMessage ?? "Failed to import sound", isError: true);
     }
     catch (Exception ex)
     {
-      await _dialogService.ShowAlertAsync("Error", $"Failed to import sound: {ex.Message}");
+      ShowToast($"Failed to import sound: {ex.Message}", isError: true);
     }
   }
 
-  private async void ToggleClient_Clicked(object sender, EventArgs e)
+  private async void ToggleClient_Clicked(object? sender, EventArgs e)
   {
     try
     {
@@ -281,58 +552,7 @@ public partial class MainPage : ContentPage
     }
     catch (Exception ex)
     {
-      await _dialogService.ShowAlertAsync("Error", $"Remote connection error: {ex.Message}");
-    }
-  }
-
-  private async void OnRenameRequested(object? sender, SoundItem item)
-  {
-    try
-    {
-      RenamePopup popup = new();
-      string? newName = await this.ShowPopupAsync(popup) as string;
-      if (!string.IsNullOrEmpty(newName))
-      {
-        _viewModel.RenameSound(item, newName);
-      }
-    }
-    catch (Exception ex)
-    {
-      await _dialogService.ShowAlertAsync("Error", $"Error renaming sound: {ex.Message}");
-    }
-  }
-
-  private async void OnVolumeRequested(object? sender, SoundItem item)
-  {
-    try
-    {
-      VolumePopup popup = new($"Volume: {item.DisplayName}", item.Volume);
-      object? result = await this.ShowPopupAsync(popup);
-      if (result is int newVol)
-      {
-        _viewModel.SetSoundVolume(item, newVol);
-      }
-    }
-    catch (Exception ex)
-    {
-      await _dialogService.ShowAlertAsync("Error", $"Error setting volume: {ex.Message}");
-    }
-  }
-
-  private async void OnRemoveRequested(object? sender, SoundItem item)
-  {
-    try
-    {
-      if (!await _dialogService.ShowConfirmAsync("Confirm", $"Are you sure you want to remove '{item.DisplayName}'?"))
-      {
-        return;
-      }
-
-      _viewModel.RemoveSound(item);
-    }
-    catch (Exception ex)
-    {
-      await _dialogService.ShowAlertAsync("Error", $"Error removing sound: {ex.Message}");
+      ShowToast($"Remote connection error: {ex.Message}", isError: true);
     }
   }
 }

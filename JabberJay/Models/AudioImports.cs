@@ -16,3 +16,8 @@ public class AudioResponse
 	[JsonPropertyName("message")]
 	public string Message { get; set; } = string.Empty;
 }
+
+[JsonSerializable(typeof(AudioRequest))]
+[JsonSerializable(typeof(AudioResponse))]
+[JsonSerializable(typeof(List<string>))]
+internal partial class AudioJsonContext : JsonSerializerContext;

@@ -8,7 +8,11 @@ namespace JabberJay.Services;
 
 public class Updater : IDisposable
 {
-  private readonly SparkleUpdater _sparkleUpdater;
+  private const string AppCastUrl = "https://destinesia6.github.io/JabberJay/appcast.xml";
+
+  private readonly object _lock = new();
+  private SparkleUpdater? _sparkleUpdater;
+  private bool _disposed;
 
   public event EventHandler<UpdateDetectedEventArgs>? UpdateDetected;
   public event EventHandler<DownloadFinishedEventArgs>? DownloadFinished;
@@ -16,23 +20,37 @@ public class Updater : IDisposable
   public event EventHandler<ItemDownloadProgressEventArgs>? DownloadMadeProgress;
   public event EventHandler? DownloadStarted;
 
-  public Updater()
+  private SparkleUpdater? EnsureUpdater()
   {
-    const string appCastUrl = "https://destinesia6.github.io/JabberJay/appcast.xml";
+    lock (_lock)
+    {
+      if (_disposed)
+      {
+        return null;
+      }
 
-    Ed25519Checker signatureVerifier = new(SecurityMode.Strict, publicKeyFile: "NetSparkle_Ed25519.pub");
+      if (_sparkleUpdater != null)
+      {
+        return _sparkleUpdater;
+      }
 
-    _sparkleUpdater = new SparkleUpdater(appCastUrl, signatureVerifier);
-    _sparkleUpdater.UpdateDetected += (sender, eventArgs) => UpdateDetected?.Invoke(sender, eventArgs);
-    _sparkleUpdater.DownloadStarted += (sender, path) => DownloadStarted?.Invoke(this, EventArgs.Empty);
-    _sparkleUpdater.DownloadMadeProgress += TriggerUpdateMadeProgress;
-    _sparkleUpdater.DownloadFinished += (appCastItem, filePath) => DownloadFinished?.Invoke(this, new DownloadFinishedEventArgs(appCastItem, filePath));
-    _sparkleUpdater.InstallUpdateFailed += TriggerUpdateFailed;
+      Ed25519Checker signatureVerifier = new(SecurityMode.Strict, publicKeyFile: "NetSparkle_Ed25519.pub");
+
+      SparkleUpdater updater = new(AppCastUrl, signatureVerifier);
+      updater.UpdateDetected += (sender, eventArgs) => UpdateDetected?.Invoke(sender, eventArgs);
+      updater.DownloadStarted += (sender, path) => DownloadStarted?.Invoke(this, EventArgs.Empty);
+      updater.DownloadMadeProgress += TriggerUpdateMadeProgress;
+      updater.DownloadFinished += (appCastItem, filePath) => DownloadFinished?.Invoke(this, new DownloadFinishedEventArgs(appCastItem, filePath));
+      updater.InstallUpdateFailed += TriggerUpdateFailed;
+
+      _sparkleUpdater = updater;
+      return updater;
+    }
   }
 
   public void CheckForUpdates()
   {
-    _sparkleUpdater.CheckForUpdatesQuietly();
+    EnsureUpdater()?.CheckForUpdatesQuietly();
   }
 
   private bool TriggerUpdateFailed(InstallUpdateFailureReason e, string? s)
@@ -48,8 +66,19 @@ public class Updater : IDisposable
 
   public void StopUpdater()
   {
-    _sparkleUpdater.StopLoop();
-    _sparkleUpdater.Dispose();
+    SparkleUpdater? updater;
+    lock (_lock)
+    {
+      updater = _sparkleUpdater;
+      _sparkleUpdater = null;
+      _disposed = true;
+    }
+
+    if (updater != null)
+    {
+      updater.StopLoop();
+      updater.Dispose();
+    }
   }
 
   public void Dispose()
@@ -60,7 +89,7 @@ public class Updater : IDisposable
 
   public void DownloadLatest(AppCastItem updateDetails)
   {
-    _sparkleUpdater.InitAndBeginDownload(updateDetails);
+    EnsureUpdater()?.InitAndBeginDownload(updateDetails);
   }
 }
 

@@ -28,11 +28,45 @@ public class BackupService : IBackupService
     await Task.Run(() =>
     {
       if (File.Exists(destinationZipPath)) File.Delete(destinationZipPath);
-      ZipFile.CreateFromDirectory(appDataDir, destinationZipPath, CompressionLevel.Optimal, includeBaseDirectory: false);
+
+      using ZipArchive archive = ZipFile.Open(destinationZipPath, ZipArchiveMode.Create);
+      bool hasSoundsEntry = false;
+
+      foreach (string filePath in Directory.EnumerateFiles(appDataDir, "*", SearchOption.AllDirectories))
+      {
+        if (filePath.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+        {
+          continue;
+        }
+
+        string relativePath = Path.GetRelativePath(appDataDir, filePath).Replace('\\', '/');
+        if (relativePath.StartsWith("Sounds/", StringComparison.OrdinalIgnoreCase))
+        {
+          hasSoundsEntry = true;
+        }
+
+        CompressionLevel level = IsPrecompressedAudio(filePath)
+          ? CompressionLevel.NoCompression
+          : CompressionLevel.Optimal;
+        archive.CreateEntryFromFile(filePath, relativePath, level);
+      }
+
+      if (!hasSoundsEntry && Directory.Exists(_settingsStore.SoundsDirectory))
+      {
+        archive.CreateEntry("Sounds/");
+      }
     });
 
     await _filePicker.FinalizeExportAsync(destinationZipPath);
   }
+
+  private static bool IsPrecompressedAudio(string filePath) =>
+    filePath.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) ||
+    filePath.EndsWith(".mpeg", StringComparison.OrdinalIgnoreCase) ||
+    filePath.EndsWith(".m4a", StringComparison.OrdinalIgnoreCase) ||
+    filePath.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) ||
+    filePath.EndsWith(".aac", StringComparison.OrdinalIgnoreCase) ||
+    filePath.EndsWith(".opus", StringComparison.OrdinalIgnoreCase);
 
   public Task<string?> PickImportFileAsync() => _filePicker.PickOpenZipPathAsync();
 
@@ -58,16 +92,18 @@ public class BackupService : IBackupService
 
     return Task.Run(() =>
     {
-      foreach (string filePath in Directory.GetFiles(appDataDir))
+      foreach (string filePath in Directory.EnumerateFiles(appDataDir))
       {
         File.Delete(filePath);
       }
 
-      foreach (string dirPath in Directory.GetDirectories(appDataDir))
+      foreach (string dirPath in Directory.EnumerateDirectories(appDataDir))
       {
         if (Path.GetFileName(dirPath).StartsWith('.')) continue;
         Directory.Delete(dirPath, recursive: true);
       }
+
+      HashSet<string> createdDirs = new(StringComparer.OrdinalIgnoreCase);
 
       using ZipArchive extractArchive = ZipFile.OpenRead(zipFilePath);
       foreach (ZipArchiveEntry entry in extractArchive.Entries)
@@ -81,12 +117,15 @@ public class BackupService : IBackupService
 
         if (normalizedName.EndsWith('/'))
         {
-          Directory.CreateDirectory(destinationPath);
+          if (createdDirs.Add(destinationPath))
+          {
+            Directory.CreateDirectory(destinationPath);
+          }
           continue;
         }
 
         string? parentDir = Path.GetDirectoryName(destinationPath);
-        if (!string.IsNullOrEmpty(parentDir))
+        if (!string.IsNullOrEmpty(parentDir) && createdDirs.Add(parentDir))
         {
           Directory.CreateDirectory(parentDir);
         }

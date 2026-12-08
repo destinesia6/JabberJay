@@ -1,4 +1,5 @@
 using CommunityToolkit.Maui.Views;
+using JabberJay.Helpers;
 using JabberJay.Models;
 using JabberJay.Services;
 
@@ -31,6 +32,11 @@ public partial class SettingsPopup : Popup
     LoadConfig();
   }
 
+  private void OnPopupOpened(object? sender, EventArgs e)
+  {
+    PopupCard.AnimatePopupEntrance();
+  }
+
   private void LoadConfig()
   {
     _config = _settingsStore.LoadNetSettings();
@@ -38,7 +44,7 @@ public partial class SettingsPopup : Popup
     IPInput.Text = _config.IpAddress;
   }
 
-  private async void OnExportClicked(object sender, EventArgs e)
+  private async void OnExportClicked(object? sender, EventArgs e)
   {
     try
     {
@@ -52,12 +58,12 @@ public partial class SettingsPopup : Popup
       string? destinationPath = await _backupService.PickSaveLocationAsync(zipName);
       if (string.IsNullOrEmpty(destinationPath)) return;
 
-      ExportButton.Text = "Loading...";
+      ExportButtonLabel.Text = "Loading...";
       await Task.Yield();
 
       await _backupService.CreateBackupAsync(destinationPath);
 
-      ExportButton.Text = "Export";
+      ExportButtonLabel.Text = "Export";
       if (DeviceInfo.Platform == DevicePlatform.WinUI)
       {
         await _dialogService.ShowAlertAsync("Success", $"AppData backup successfully saved to:\n{destinationPath}");
@@ -65,30 +71,31 @@ public partial class SettingsPopup : Popup
     }
     catch (Exception ex)
     {
-      ExportButton.Text = "Export";
+      ExportButtonLabel.Text = "Export";
       await _dialogService.ShowAlertAsync("Error", $"Failed to create backup: {ex.Message}");
     }
   }
 
-  private async void OnImportClicked(object sender, EventArgs e)
+  private async void OnImportClicked(object? sender, EventArgs e)
   {
     try
     {
       string? zipFilePath = await _backupService.PickImportFileAsync();
       if (string.IsNullOrEmpty(zipFilePath)) return;
 
-      ImportButton.Text = "Validating...";
+      ImportButtonLabel.Text = "Validating...";
       await Task.Yield();
 
-      if (!_backupService.ValidateBackupZip(zipFilePath))
+      bool isValid = await Task.Run(() => _backupService.ValidateBackupZip(zipFilePath));
+      if (!isValid)
       {
         await _dialogService.ShowAlertAsync("Invalid Backup", "The selected backup is invalid.");
-        ImportButton.Text = "Import";
+        ImportButtonLabel.Text = "Import";
         await Task.Yield();
         return;
       }
 
-      ImportButton.Text = "Import";
+      ImportButtonLabel.Text = "Import";
       await Task.Yield();
 
       bool confirm = await _dialogService.ShowConfirmAsync(
@@ -97,13 +104,13 @@ public partial class SettingsPopup : Popup
 
       if (!confirm) return;
 
-      ImportButton.Text = "Restoring...";
+      ImportButtonLabel.Text = "Restoring...";
       await Task.Yield();
 
       _onBeforeRestore?.Invoke();
       await _backupService.RestoreBackupAsync(zipFilePath);
 
-      ImportButton.Text = "Import";
+      ImportButtonLabel.Text = "Import";
 
       if (!_isClosed)
       {
@@ -126,12 +133,12 @@ public partial class SettingsPopup : Popup
     }
     catch (Exception ex)
     {
-      ImportButton.Text = "Import";
+      ImportButtonLabel.Text = "Import";
       await _dialogService.ShowAlertAsync("Error", $"Failed to restore backup: {ex.Message}");
     }
   }
 
-  private async void OnSubmitClicked(object sender, EventArgs e)
+  private async void OnSubmitClicked(object? sender, EventArgs e)
   {
     try
     {

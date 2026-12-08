@@ -4,6 +4,11 @@ namespace JabberJay.Platforms.Android;
 
 public class AndroidBackupFilePicker : IBackupFilePicker
 {
+  private static readonly FilePickerFileType ZipFileTypes = new(new Dictionary<DevicePlatform, IEnumerable<string>>
+  {
+    { DevicePlatform.Android, ["application/zip", "application/x-zip-compressed"] }
+  });
+
   public Task<string?> PickSaveZipPathAsync(string suggestedFileName)
   {
     string tempZipPath = Path.Combine(FileSystem.CacheDirectory, suggestedFileName);
@@ -21,15 +26,10 @@ public class AndroidBackupFilePicker : IBackupFilePicker
 
   public async Task<string?> PickOpenZipPathAsync()
   {
-    FilePickerFileType customFileType = new(new Dictionary<DevicePlatform, IEnumerable<string>>
-    {
-      { DevicePlatform.Android, ["application/zip", "application/x-zip-compressed"] }
-    });
-
     FileResult? pickResult = await FilePicker.Default.PickAsync(new PickOptions
     {
       PickerTitle = "Select AppData Backup Zip",
-      FileTypes = customFileType
+      FileTypes = ZipFileTypes
     });
 
     if (pickResult == null) return null;

@@ -8,27 +8,37 @@
     xmlns:helpers="clr-namespace:JabberJay.Helpers"
     Color="Transparent"
     CanBeDismissedByTappingOutsideOfPopup="True"
-    Size="340, 200">
+    Opened="OnPopupOpened"
+    Size="360, 265">
 
-    <Border StrokeShape="{RoundRectangle CornerRadius=10}"
-            Padding="20,18"
+    <Border x:Name="PopupCard"
+            StrokeShape="RoundRectangle 22"
+            StrokeThickness="1"
+            Padding="22,20"
             HorizontalOptions="Fill"
             VerticalOptions="Fill"
-            BackgroundColor="{AppThemeBinding Light={StaticResource PopupCardBackgroundLight}, Dark={StaticResource PopupCardBackgroundDark}}">
-        <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="0">
+            BackgroundColor="{AppThemeBinding Light={StaticResource PopupGlassLight}, Dark={StaticResource PopupGlassDark}}"
+            Stroke="{AppThemeBinding Light={StaticResource GlassStrokeLight}, Dark={StaticResource GlassStrokeDark}}">
+        <Border.Shadow>
+            <Shadow Brush="#66000000" Offset="0,12" Radius="24" Opacity="0.45" />
+        </Border.Shadow>
+
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="0">
             <Label x:Name="TitleLabel"
                    Grid.Row="0"
-                   FontAttributes="Bold"
-                   FontSize="18"
+                   FontFamily="OpenSansSemibold"
+                   FontSize="17"
                    MaxLines="1"
                    LineBreakMode="TailTruncation"
                    HorizontalOptions="Center" />
 
             <Label x:Name="ValueLabel"
                    Grid.Row="1"
-                   FontSize="16"
+                   FontFamily="OpenSansSemibold"
+                   FontSize="28"
+                   TextColor="{StaticResource AccentButtonColor}"
                    HorizontalOptions="Center"
-                   Margin="0,4,0,6" />
+                   Margin="0,6,0,4" />
 
             <Slider x:Name="VolumeSlider"
                     Grid.Row="2"
@@ -37,35 +47,93 @@
                     ValueChanged="OnSliderValueChanged"
                     VerticalOptions="Center" />
 
-            <Grid Grid.Row="3" ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,12,0,0">
+            <!-- Quick Volume Presets -->
+            <Grid Grid.Row="3" ColumnDefinitions="*,*,*,*" ColumnSpacing="6" Margin="0,8,0,0">
+                <Border Grid.Column="0" StrokeShape="RoundRectangle 10" StrokeThickness="0" HeightRequest="32">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
+                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
+                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnPresetClicked" CommandParameter="25" />
+                    </Border.GestureRecognizers>
+                    <Label Text="25%" FontFamily="OpenSansSemibold" FontSize="12" HorizontalOptions="Center" VerticalOptions="Center" />
+                </Border>
+
+                <Border Grid.Column="1" StrokeShape="RoundRectangle 10" StrokeThickness="0" HeightRequest="32">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
+                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
+                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnPresetClicked" CommandParameter="50" />
+                    </Border.GestureRecognizers>
+                    <Label Text="50%" FontFamily="OpenSansSemibold" FontSize="12" HorizontalOptions="Center" VerticalOptions="Center" />
+                </Border>
+
+                <Border Grid.Column="2" StrokeShape="RoundRectangle 10" StrokeThickness="0" HeightRequest="32">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
+                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
+                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnPresetClicked" CommandParameter="75" />
+                    </Border.GestureRecognizers>
+                    <Label Text="75%" FontFamily="OpenSansSemibold" FontSize="12" HorizontalOptions="Center" VerticalOptions="Center" />
+                </Border>
+
+                <Border Grid.Column="3" StrokeShape="RoundRectangle 10" StrokeThickness="0" HeightRequest="32">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
+                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
+                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnPresetClicked" CommandParameter="100" />
+                    </Border.GestureRecognizers>
+                    <Label Text="100%" FontFamily="OpenSansSemibold" FontSize="12" HorizontalOptions="Center" VerticalOptions="Center" />
+                </Border>
+            </Grid>
+
+            <Grid Grid.Row="4" ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,16,0,0">
                 <Border Grid.Column="0"
-                        StrokeShape="{RoundRectangle CornerRadius=8}"
+                        StrokeShape="RoundRectangle 12"
+                        StrokeThickness="0"
                         HeightRequest="42">
                     <Border.Behaviors>
-                        <helpers:PointerHoverBehavior NormalColor="{StaticResource CancelButtonColor}"
-                                                      HoverColor="{StaticResource CancelButtonHoverColor}" />
+                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
+                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
+                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
                     </Border.Behaviors>
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnCancelClicked" />
                     </Border.GestureRecognizers>
                     <Label Text="Cancel"
-                           TextColor="White"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="14"
                            HorizontalOptions="Center"
                            VerticalOptions="Center" />
                 </Border>
 
                 <Border Grid.Column="1"
-                        StrokeShape="{RoundRectangle CornerRadius=8}"
+                        StrokeShape="RoundRectangle 12"
+                        StrokeThickness="0"
                         HeightRequest="42">
                     <Border.Behaviors>
                         <helpers:PointerHoverBehavior NormalColor="{StaticResource ConfirmButtonColor}"
-                                                      HoverColor="{StaticResource ConfirmButtonHoverColor}" />
+                                                      HoverColor="{StaticResource ConfirmButtonHoverColor}"
+                                                      PressColor="{StaticResource ConfirmButtonPressColor}" />
                     </Border.Behaviors>
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnOkClicked" />
                     </Border.GestureRecognizers>
-                    <Label Text="OK"
+                    <Label Text="Apply"
                            TextColor="White"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="14"
                            HorizontalOptions="Center"
                            VerticalOptions="Center" />
                 </Border>

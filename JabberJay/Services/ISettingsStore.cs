@@ -13,4 +13,5 @@ public interface ISettingsStore
   Dictionary<string, SoundBindingEntry> LoadBindings();
   void SaveBindings(IDictionary<string, SoundBindingEntry> bindings);
   string NormalizeSoundKey(string keyOrPath);
+  void InvalidateCache();
 }

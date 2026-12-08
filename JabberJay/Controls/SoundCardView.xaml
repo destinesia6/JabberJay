@@ -6,245 +6,507 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:helpers="clr-namespace:JabberJay.Helpers"
     xmlns:models="clr-namespace:JabberJay.Models"
-    x:Name="CardRoot"
     x:DataType="models:SoundItem">
 
-    <Grid x:Name="CardGrid"
-          RowDefinitions="Auto,Auto"
-          Margin="2"
-          Padding="0">
-        <Grid.WidthRequest>
-            <OnPlatform x:TypeArguments="x:Double">
-                <On Platform="WinUI" Value="250" />
-                <On Platform="Android" Value="165" />
+    <Border x:Name="CardShell"
+            Padding="0"
+            StrokeThickness="1"
+            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleBrushLight}, Dark={StaticResource BorderSubtleBrushDark}}"
+            StrokeShape="RoundRectangle 12"
+            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+        <Border.Margin>
+            <OnPlatform x:TypeArguments="Thickness">
+                <On Platform="WinUI" Value="6" />
+                <On Platform="Android" Value="4" />
             </OnPlatform>
-        </Grid.WidthRequest>
-        <Grid.Triggers>
-            <DataTrigger TargetType="Grid"
-                         Binding="{Binding ShowLocalControls}"
-                         Value="False">
-                <Setter Property="WidthRequest" Value="-1" />
-            </DataTrigger>
-        </Grid.Triggers>
+        </Border.Margin>
 
-        <!-- Play Button -->
-        <Border Grid.Row="0"
-                Grid.Column="0"
-                HorizontalOptions="Fill"
-                StrokeThickness="1">
-            <Grid.ColumnSpan>
-                <OnPlatform x:TypeArguments="x:Int32">
-                    <On Platform="WinUI" Value="4" />
-                    <On Platform="Android" Value="3" />
-                </OnPlatform>
-            </Grid.ColumnSpan>
-            <Border.StrokeShape>
-                <RoundRectangle CornerRadius="5,5,0,0" />
-            </Border.StrokeShape>
-            <Border.Triggers>
-                <DataTrigger TargetType="Border"
-                             Binding="{Binding ShowLocalControls}"
-                             Value="False">
-                    <Setter Property="StrokeShape">
-                        <Setter.Value>
-                            <RoundRectangle CornerRadius="5,5,5,5" />
-                        </Setter.Value>
-                    </Setter>
-                </DataTrigger>
-            </Border.Triggers>
-            <Border.Behaviors>
-                <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
-                                              HoverColor="{StaticResource AccentButtonHoverColor}"
-                                              PressColor="{StaticResource AccentButtonPressColor}" />
-            </Border.Behaviors>
-            <Border.GestureRecognizers>
-                <TapGestureRecognizer x:DataType="{x:Null}"
-                                      Command="{Binding PlayCommand, Source={x:Reference CardRoot}}"
-                                      CommandParameter="{Binding BindingContext, Source={x:Reference CardRoot}}" />
-            </Border.GestureRecognizers>
-            <Label ClassId="PlayButton"
-                   Text="{Binding PlayLabelText}"
-                   Margin="0"
-                   HorizontalOptions="Fill"
-                   HorizontalTextAlignment="Center">
-                <Label.Padding>
-                    <OnPlatform x:TypeArguments="Thickness">
-                        <On Platform="WinUI" Value="10,8,10,10" />
-                        <On Platform="Android" Value="5,28,5,30" />
-                    </OnPlatform>
-                </Label.Padding>
-                <Label.Triggers>
-                    <DataTrigger TargetType="Label"
-                                 Binding="{Binding ShowLocalControls}"
-                                 Value="False">
-                        <Setter Property="Padding" Value="10,28,10,30" />
-                    </DataTrigger>
-                </Label.Triggers>
-                <Label.LineBreakMode>
-                    <OnPlatform x:TypeArguments="LineBreakMode">
-                        <On Platform="WinUI" Value="HeadTruncation" />
-                        <On Platform="Android" Value="TailTruncation" />
-                    </OnPlatform>
-                </Label.LineBreakMode>
-                <Label.VerticalTextAlignment>
-                    <OnPlatform x:TypeArguments="TextAlignment">
-                        <On Platform="Android" Value="Center" />
-                        <On Platform="WinUI" Value="Start" />
-                    </OnPlatform>
-                </Label.VerticalTextAlignment>
-                <Label.MaxLines>
-                    <OnPlatform x:TypeArguments="x:Int32">
-                        <On Platform="Android" Value="2" />
-                        <On Platform="WinUI" Value="1" />
-                    </OnPlatform>
-                </Label.MaxLines>
-                <Label.HeightRequest>
-                    <OnPlatform x:TypeArguments="x:Double">
-                        <On Platform="Android" Value="100" />
-                        <On Platform="WinUI" Value="-1" />
-                    </OnPlatform>
-                </Label.HeightRequest>
-            </Label>
-        </Border>
+        <Grid x:Name="CardGrid"
+              RowDefinitions="Auto,1,Auto"
+              Padding="0">
 
-        <!-- Bind Key Button (Windows local mode only) -->
-        <Border Grid.Row="1"
-                Grid.Column="0"
-                IsVisible="{Binding ShowLocalControls}"
-                StrokeThickness="1">
-            <Border.Triggers>
-                <DataTrigger TargetType="Border"
-                             Binding="{Binding ShowKeyBindings, Source={x:Reference CardRoot}}"
-                             Value="False">
-                    <Setter Property="IsVisible" Value="False" />
-                </DataTrigger>
-            </Border.Triggers>
-            <Border.StrokeShape>
-                <RoundRectangle CornerRadius="0,0,5,0" />
-            </Border.StrokeShape>
-            <Border.Behaviors>
-                <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
-                                              HoverColor="{StaticResource AccentButtonHoverColor}"
-                                              PressColor="{StaticResource AccentButtonPressColor}" />
-            </Border.Behaviors>
-            <Border.GestureRecognizers>
-                <TapGestureRecognizer x:DataType="{x:Null}"
-                                      Command="{Binding BindKeyCommand, Source={x:Reference CardRoot}}"
-                                      CommandParameter="{Binding BindingContext, Source={x:Reference CardRoot}}" />
-            </Border.GestureRecognizers>
-            <Label ClassId="BindButton"
-                   Text="{Binding BindLabelText}"
-                   LineBreakMode="TailTruncation"
-                   MaxLines="1"
-                   Padding="6,8,6,10"
-                   Margin="0"
-                   HorizontalTextAlignment="Center" />
-        </Border>
+            <!-- Row 0: Play Pad / Inline Rename Panel -->
+            <Grid Grid.Row="0" Padding="0">
+                <Grid x:Name="PlayPanel" Padding="0">
+                    <Border x:Name="PlayBorder"
+                            HorizontalOptions="Fill"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 11,11,0,0">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior x:Name="PlayHoverBehavior"
+                                                          NormalColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                                                          HoverColor="{AppThemeBinding Light={StaticResource SurfaceCardFooterLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                          PressColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                          ScaleTarget="{x:Reference CardShell}"
+                                                          PressScale="0.97" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnPlayTapped" />
+                        </Border.GestureRecognizers>
 
-        <!-- Rename Button -->
-        <Border Grid.Row="1"
-                IsVisible="{Binding ShowLocalControls}"
-                StrokeThickness="1">
-            <Grid.Column>
-                <OnPlatform x:TypeArguments="x:Int32">
-                    <On Platform="WinUI" Value="1" />
-                    <On Platform="Android" Value="0" />
-                </OnPlatform>
-            </Grid.Column>
-            <Border.StrokeShape>
-                <RoundRectangle>
-                    <RoundRectangle.CornerRadius>
-                        <OnPlatform x:TypeArguments="CornerRadius">
-                            <On Platform="WinUI" Value="0" />
-                            <On Platform="Android" Value="0,0,5,0" />
-                        </OnPlatform>
-                    </RoundRectangle.CornerRadius>
-                </RoundRectangle>
-            </Border.StrokeShape>
-            <Border.Behaviors>
-                <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
-                                              HoverColor="{StaticResource AccentButtonHoverColor}"
-                                              PressColor="{StaticResource AccentButtonPressColor}" />
-            </Border.Behaviors>
-            <Border.GestureRecognizers>
-                <TapGestureRecognizer x:DataType="{x:Null}"
-                                      Command="{Binding RenameCommand, Source={x:Reference CardRoot}}"
-                                      CommandParameter="{Binding BindingContext, Source={x:Reference CardRoot}}" />
-            </Border.GestureRecognizers>
-            <Label ClassId="RenameButton"
-                   Text="&#x270F;"
-                   Padding="8,8,8,10"
-                   Margin="0"
-                   HorizontalTextAlignment="Center" />
-        </Border>
+                        <Grid>
+                            <Grid ColumnDefinitions="Auto, *">
+                                <Grid.ColumnSpacing>
+                                    <OnPlatform x:TypeArguments="x:Double">
+                                        <On Platform="WinUI" Value="10" />
+                                        <On Platform="Android" Value="6" />
+                                    </OnPlatform>
+                                </Grid.ColumnSpacing>
+                                <Grid.Padding>
+                                    <OnPlatform x:TypeArguments="Thickness">
+                                        <On Platform="WinUI" Value="12,13,12,13" />
+                                        <On Platform="Android" Value="7,12,7,12" />
+                                    </OnPlatform>
+                                </Grid.Padding>
+                                <Grid.HeightRequest>
+                                    <OnPlatform x:TypeArguments="x:Double">
+                                        <On Platform="Android" Value="72" />
+                                        <On Platform="WinUI" Value="-1" />
+                                    </OnPlatform>
+                                </Grid.HeightRequest>
 
-        <!-- Volume Button -->
-        <Border Grid.Row="1"
-                IsVisible="{Binding ShowLocalControls}"
-                StrokeThickness="1">
-            <Grid.Column>
-                <OnPlatform x:TypeArguments="x:Int32">
-                    <On Platform="WinUI" Value="2" />
-                    <On Platform="Android" Value="1" />
-                </OnPlatform>
-            </Grid.Column>
-            <Border.StrokeShape>
-                <Rectangle />
-            </Border.StrokeShape>
-            <Border.Behaviors>
-                <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
-                                              HoverColor="{StaticResource AccentButtonHoverColor}"
-                                              PressColor="{StaticResource AccentButtonPressColor}" />
-            </Border.Behaviors>
-            <Border.GestureRecognizers>
-                <TapGestureRecognizer x:DataType="{x:Null}"
-                                      Command="{Binding SetVolumeCommand, Source={x:Reference CardRoot}}"
-                                      CommandParameter="{Binding BindingContext, Source={x:Reference CardRoot}}" />
-            </Border.GestureRecognizers>
-            <Label ClassId="VolumeButton"
-                   Text="{Binding VolumeLabelText}"
-                   MaxLines="1"
-                   Margin="0"
-                   HorizontalTextAlignment="Center">
-                <Label.Padding>
-                    <OnPlatform x:TypeArguments="Thickness">
-                        <On Platform="WinUI" Value="8,8,8,10" />
-                        <On Platform="Android" Value="4,8,4,10" />
-                    </OnPlatform>
-                </Label.Padding>
-            </Label>
-        </Border>
+                                <!-- Play Icon Badge -->
+                                <Border x:Name="PlayBadge"
+                                        Grid.Column="0"
+                                        StrokeThickness="0"
+                                        VerticalOptions="Center"
+                                        BackgroundColor="{AppThemeBinding Light={StaticResource PlayBadgeBgLight}, Dark={StaticResource PlayBadgeBgDark}}">
+                                    <Border.StrokeShape>
+                                        <RoundRectangle>
+                                            <RoundRectangle.CornerRadius>
+                                                <OnPlatform x:TypeArguments="CornerRadius">
+                                                    <On Platform="WinUI" Value="8" />
+                                                    <On Platform="Android" Value="6" />
+                                                </OnPlatform>
+                                            </RoundRectangle.CornerRadius>
+                                        </RoundRectangle>
+                                    </Border.StrokeShape>
+                                    <Border.WidthRequest>
+                                        <OnPlatform x:TypeArguments="x:Double">
+                                            <On Platform="WinUI" Value="30" />
+                                            <On Platform="Android" Value="22" />
+                                        </OnPlatform>
+                                    </Border.WidthRequest>
+                                    <Border.HeightRequest>
+                                        <OnPlatform x:TypeArguments="x:Double">
+                                            <On Platform="WinUI" Value="30" />
+                                            <On Platform="Android" Value="22" />
+                                        </OnPlatform>
+                                    </Border.HeightRequest>
+                                    <Label x:Name="PlayIconLabel"
+                                           Text="&#x25B6;"
+                                           FontSize="{OnPlatform WinUI='10', Android='9', Default='10'}"
+                                           TextColor="{StaticResource AccentButtonColor}"
+                                           HorizontalOptions="Center"
+                                           VerticalOptions="Center"
+                                           Margin="1,0,0,0" />
+                                </Border>
 
-        <!-- Remove Button -->
-        <Border Grid.Row="1"
-                IsVisible="{Binding ShowLocalControls}"
-                StrokeThickness="1"
-                Stroke="Gray">
-            <Grid.Column>
-                <OnPlatform x:TypeArguments="x:Int32">
-                    <On Platform="WinUI" Value="3" />
-                    <On Platform="Android" Value="2" />
-                </OnPlatform>
-            </Grid.Column>
-            <Border.StrokeShape>
-                <RoundRectangle CornerRadius="0,0,0,5" />
-            </Border.StrokeShape>
-            <Border.Behaviors>
-                <helpers:PointerHoverBehavior NormalColor="{StaticResource RemoveButtonColor}"
-                                              HoverColor="{StaticResource RemoveButtonHoverColor}"
-                                              PressColor="{StaticResource RemoveButtonPressColor}" />
-            </Border.Behaviors>
-            <Border.GestureRecognizers>
-                <TapGestureRecognizer x:DataType="{x:Null}"
-                                      Command="{Binding RemoveCommand, Source={x:Reference CardRoot}}"
-                                      CommandParameter="{Binding BindingContext, Source={x:Reference CardRoot}}" />
-            </Border.GestureRecognizers>
-            <Label ClassId="RemoveButton"
-                   Text="X"
-                   TextColor="White"
-                   Padding="8,8,8,10"
-                   Margin="0"
-                   HorizontalTextAlignment="Center" />
-        </Border>
-    </Grid>
+                                <!-- Sound Title -->
+                                <Label Grid.Column="1"
+                                       ClassId="PlayButton"
+                                       Text="{Binding CardTitleText}"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                       FontFamily="OpenSansSemibold"
+                                       Margin="0"
+                                       VerticalOptions="Center"
+                                       HorizontalOptions="Fill">
+                                    <Label.FontSize>
+                                        <OnPlatform x:TypeArguments="x:Double">
+                                            <On Platform="WinUI" Value="13.5" />
+                                            <On Platform="Android" Value="12" />
+                                        </OnPlatform>
+                                    </Label.FontSize>
+                                    <Label.LineBreakMode>
+                                        <OnPlatform x:TypeArguments="LineBreakMode">
+                                            <On Platform="WinUI" Value="TailTruncation" />
+                                            <On Platform="Android" Value="TailTruncation" />
+                                        </OnPlatform>
+                                    </Label.LineBreakMode>
+                                    <Label.MaxLines>
+                                        <OnPlatform x:TypeArguments="x:Int32">
+                                            <On Platform="Android" Value="2" />
+                                            <On Platform="WinUI" Value="1" />
+                                        </OnPlatform>
+                                    </Label.MaxLines>
+                                </Label>
+                            </Grid>
+
+                            <!-- Active Playback Indicator Dot -->
+                            <BoxView x:Name="PlayingDot"
+                                     WidthRequest="{OnPlatform WinUI='8', Android='6', Default='8'}"
+                                     HeightRequest="{OnPlatform WinUI='8', Android='6', Default='8'}"
+                                     CornerRadius="4"
+                                     Color="{StaticResource PlayingGlowColor}"
+                                     IsVisible="False"
+                                     Opacity="0"
+                                     Margin="{OnPlatform WinUI='0,6,6,0', Android='0,5,5,0', Default='0,6,6,0'}"
+                                     HorizontalOptions="End"
+                                     VerticalOptions="Start"
+                                     InputTransparent="True" />
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Inline Rename Panel -->
+                <Grid x:Name="RenamePanel"
+                      IsVisible="False"
+                      Padding="8,10"
+                      ColumnDefinitions="*, Auto, Auto"
+                      ColumnSpacing="5"
+                      VerticalOptions="Center">
+                    <Border x:Name="InlineRenameBorder"
+                            Grid.Column="0"
+                            StrokeShape="RoundRectangle 8"
+                            StrokeThickness="1"
+                            Padding="10,0"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceRecessedLight}, Dark={StaticResource SurfaceRecessedDark}}"
+                            Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}">
+                        <Entry x:Name="InlineRenameEntry"
+                               StyleId="GlassEntry"
+                               Placeholder="Sound name"
+                               PlaceholderColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                               FontSize="{OnPlatform WinUI='13', Android='12', Default='13'}"
+                               MinimumHeightRequest="34"
+                               VerticalOptions="Center"
+                               Completed="OnInlineRenameSave" />
+                    </Border>
+
+                    <Border x:Name="InlineRenameSaveBorder"
+                            Grid.Column="1"
+                            StrokeShape="RoundRectangle 8"
+                            StrokeThickness="0"
+                            WidthRequest="34"
+                            HeightRequest="34"
+                            VerticalOptions="Center">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{StaticResource ConfirmButtonColor}"
+                                                          HoverColor="{StaticResource ConfirmButtonHoverColor}"
+                                                          PressColor="{StaticResource ConfirmButtonPressColor}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnInlineRenameSave" />
+                        </Border.GestureRecognizers>
+                        <Label Text="&#x2713;"
+                               TextColor="White"
+                               FontFamily="OpenSansSemibold"
+                               FontSize="14"
+                               HorizontalOptions="Center"
+                               VerticalOptions="Center" />
+                    </Border>
+
+                    <Border x:Name="InlineRenameCancelBorder"
+                            Grid.Column="2"
+                            StrokeShape="RoundRectangle 8"
+                            StrokeThickness="0"
+                            WidthRequest="34"
+                            HeightRequest="34"
+                            VerticalOptions="Center">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                          HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                          PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnInlineRenameCancel" />
+                        </Border.GestureRecognizers>
+                        <Label Text="&#x2715;"
+                               FontFamily="OpenSansSemibold"
+                               FontSize="12"
+                               HorizontalOptions="Center"
+                               VerticalOptions="Center" />
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- Row 1: Hairline Divider -->
+            <BoxView Grid.Row="1"
+                     HeightRequest="1"
+                     Color="{AppThemeBinding Light={StaticResource BorderSubtleLight}, Dark={StaticResource BorderSubtleDark}}" />
+
+            <!-- Row 2: Action Footer / Inline Volume / Inline Delete -->
+            <Grid Grid.Row="2"
+                  BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardFooterLight}, Dark={StaticResource SurfaceCardFooterDark}}">
+
+                <!-- Normal Action Bar -->
+                <Grid x:Name="ActionBarGrid"
+                      Padding="{OnPlatform WinUI='6', Android='4', Default='6'}"
+                      ColumnSpacing="{OnPlatform WinUI='5', Android='3', Default='5'}">
+
+                    <!-- Bind Key Button + Clear Segment (Windows local mode only) -->
+                    <Border x:Name="BindKeyBorder"
+                            Grid.Column="0"
+                            StrokeThickness="0"
+                            StrokeShape="RoundRectangle 8"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}">
+                        <Grid ColumnDefinitions="*, Auto, Auto" ColumnSpacing="0">
+                            <Border x:Name="BindTriggerBorder"
+                                    Grid.Column="0"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 8">
+                                <Border.Behaviors>
+                                    <helpers:PointerHoverBehavior x:Name="BindHoverBehavior"
+                                                                  NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                                  HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                                  PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}"
+                                                                  ScaleTarget="{x:Reference BindKeyBorder}" />
+                                </Border.Behaviors>
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnBindKeyTapped" />
+                                </Border.GestureRecognizers>
+                                <Label ClassId="BindButton"
+                                       Text="{Binding BindLabelText}"
+                                       FontFamily="OpenSansSemibold"
+                                       FontSize="12"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                                       LineBreakMode="TailTruncation"
+                                       MaxLines="1"
+                                       Padding="8,7"
+                                       Margin="0"
+                                       HorizontalTextAlignment="Center"
+                                       VerticalTextAlignment="Center">
+                                    <Label.Triggers>
+                                        <DataTrigger TargetType="Label" Binding="{Binding IsBindingKey}" Value="True">
+                                            <Setter Property="TextColor" Value="White" />
+                                        </DataTrigger>
+                                    </Label.Triggers>
+                                </Label>
+                            </Border>
+
+                            <BoxView Grid.Column="1"
+                                     IsVisible="{Binding HasBinding}"
+                                     WidthRequest="1"
+                                     Margin="0,5"
+                                     Color="{AppThemeBinding Light={StaticResource BorderStrongLight}, Dark={StaticResource BorderStrongDark}}" />
+
+                            <Border x:Name="ClearBindBorder"
+                                    Grid.Column="2"
+                                    IsVisible="{Binding HasBinding}"
+                                    WidthRequest="26"
+                                    StrokeThickness="0"
+                                    StrokeShape="RoundRectangle 0,8,0,8">
+                                <Border.Behaviors>
+                                    <helpers:PointerHoverBehavior x:Name="ClearBindHoverBehavior"
+                                                                  NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                                  HoverColor="{StaticResource RemoveButtonHoverColor}"
+                                                                  PressColor="{StaticResource RemoveButtonPressColor}"
+                                                                  ScaleTarget="{x:Reference BindKeyBorder}" />
+                                </Border.Behaviors>
+                                <Border.GestureRecognizers>
+                                    <TapGestureRecognizer Tapped="OnClearBindTapped" />
+                                </Border.GestureRecognizers>
+                                <Label Text="&#x2715;"
+                                       FontFamily="OpenSansSemibold"
+                                       FontSize="10"
+                                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                                       HorizontalOptions="Center"
+                                       VerticalOptions="Center" />
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <!-- Rename Button -->
+                    <Border StrokeThickness="0"
+                            StrokeShape="RoundRectangle 8">
+                        <Grid.Column>
+                            <OnPlatform x:TypeArguments="x:Int32">
+                                <On Platform="WinUI" Value="1" />
+                                <On Platform="Android" Value="0" />
+                            </OnPlatform>
+                        </Grid.Column>
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                          HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                          PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnRenameTapped" />
+                        </Border.GestureRecognizers>
+                        <Label ClassId="RenameButton"
+                               Text="&#x270F;"
+                               FontSize="{OnPlatform WinUI='13', Android='12', Default='13'}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                               Padding="{OnPlatform WinUI='8,7', Android='2,6', Default='8,7'}"
+                               Margin="0"
+                               HorizontalTextAlignment="Center"
+                               VerticalTextAlignment="Center" />
+                    </Border>
+
+                    <!-- Volume Button -->
+                    <Border StrokeThickness="0"
+                            StrokeShape="RoundRectangle 8">
+                        <Grid.Column>
+                            <OnPlatform x:TypeArguments="x:Int32">
+                                <On Platform="WinUI" Value="2" />
+                                <On Platform="Android" Value="1" />
+                            </OnPlatform>
+                        </Grid.Column>
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                          HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                          PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnSetVolumeTapped" />
+                        </Border.GestureRecognizers>
+                        <Label ClassId="VolumeButton"
+                               Text="{Binding VolumeLabelText}"
+                               FontFamily="OpenSansSemibold"
+                               FontSize="{OnPlatform WinUI='12', Android='10.5', Default='12'}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                               MaxLines="1"
+                               Margin="0"
+                               HorizontalTextAlignment="Center"
+                               VerticalTextAlignment="Center">
+                            <Label.Padding>
+                                <OnPlatform x:TypeArguments="Thickness">
+                                    <On Platform="WinUI" Value="8,7" />
+                                    <On Platform="Android" Value="1,6" />
+                                </OnPlatform>
+                            </Label.Padding>
+                        </Label>
+                    </Border>
+
+                    <!-- Remove Button -->
+                    <Border StrokeThickness="0"
+                            StrokeShape="RoundRectangle 8">
+                        <Grid.Column>
+                            <OnPlatform x:TypeArguments="x:Int32">
+                                <On Platform="WinUI" Value="3" />
+                                <On Platform="Android" Value="2" />
+                            </OnPlatform>
+                        </Grid.Column>
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource RemoveTintLight}, Dark={StaticResource RemoveTintDark}}"
+                                                          HoverColor="{StaticResource RemoveButtonHoverColor}"
+                                                          PressColor="{StaticResource RemoveButtonPressColor}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnRemoveTapped" />
+                        </Border.GestureRecognizers>
+                        <Grid ClassId="RemoveButton"
+                              Padding="{OnPlatform WinUI='8,7', Android='2,6', Default='8,7'}"
+                              HorizontalOptions="Center"
+                              VerticalOptions="Center">
+                            <Path Data="M6,19 C6,20.1 6.9,21 8,21 L16,21 C17.1,21 18,20.1 18,19 L18,7 L6,7 L6,19 Z M19,4 L15.5,4 L14.5,3 L9.5,3 L8.5,4 L5,4 L5,6 L19,6 L19,4 Z"
+                                  Fill="{AppThemeBinding Light={StaticResource TextPrimaryBrushLight}, Dark={StaticResource TextPrimaryBrushDark}}"
+                                  WidthRequest="{OnPlatform WinUI='13', Android='12', Default='13'}"
+                                  HeightRequest="{OnPlatform WinUI='13', Android='12', Default='13'}"
+                                  Aspect="Uniform"
+                                  HorizontalOptions="Center"
+                                  VerticalOptions="Center"
+                                  InputTransparent="True" />
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- Inline Volume Slider Panel (2-Row for Full-Width Slider) -->
+                <Grid x:Name="VolumePanel"
+                      IsVisible="False"
+                      Padding="{OnPlatform WinUI='10,6', Android='6,5', Default='10,6'}"
+                      RowDefinitions="Auto, Auto"
+                      RowSpacing="2">
+                    <Grid Grid.Row="0" ColumnDefinitions="*, Auto">
+                        <Label x:Name="InlineVolumeLabel"
+                               Grid.Column="0"
+                               FontFamily="OpenSansSemibold"
+                               FontSize="{OnPlatform WinUI='11.5', Android='10.5', Default='11.5'}"
+                               TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                               HorizontalOptions="Start"
+                               VerticalOptions="Center"
+                               Margin="2,0,0,0" />
+                        <Border Grid.Column="1"
+                                StrokeShape="RoundRectangle 6"
+                                StrokeThickness="0"
+                                WidthRequest="26"
+                                HeightRequest="22"
+                                VerticalOptions="Center">
+                            <Border.Behaviors>
+                                <helpers:PointerHoverBehavior NormalColor="{StaticResource ConfirmButtonColor}"
+                                                              HoverColor="{StaticResource ConfirmButtonHoverColor}"
+                                                              PressColor="{StaticResource ConfirmButtonPressColor}" />
+                            </Border.Behaviors>
+                            <Border.GestureRecognizers>
+                                <TapGestureRecognizer Tapped="OnInlineVolumeDone" />
+                            </Border.GestureRecognizers>
+                            <Label Text="&#x2713;"
+                                   TextColor="White"
+                                   FontFamily="OpenSansSemibold"
+                                   FontSize="11"
+                                   HorizontalOptions="Center"
+                                   VerticalOptions="Center" />
+                        </Border>
+                    </Grid>
+                    <Slider x:Name="InlineVolumeSlider"
+                            Grid.Row="1"
+                            Minimum="0"
+                            Maximum="100"
+                            HorizontalOptions="Fill"
+                            VerticalOptions="Center"
+                            Margin="0,-2,0,0"
+                            ValueChanged="OnInlineVolumeChanged"
+                            DragCompleted="OnInlineVolumeDragCompleted" />
+                </Grid>
+
+                <!-- Inline Delete Confirmation Panel -->
+                <Grid x:Name="DeleteConfirmPanel"
+                      IsVisible="False"
+                      Padding="{OnPlatform WinUI='6', Android='4', Default='6'}"
+                      ColumnDefinitions="*, Auto, Auto"
+                      ColumnSpacing="{OnPlatform WinUI='5', Android='4', Default='5'}">
+                    <Label x:Name="RemovePromptLabel"
+                           Grid.Column="0"
+                           IsVisible="{OnPlatform WinUI='True', Android='False', Default='True'}"
+                           Text="Remove?"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="12"
+                           VerticalOptions="Center"
+                           Margin="6,0,0,0" />
+
+                    <Border x:Name="InlineDeleteConfirmBorder"
+                            Grid.Column="1"
+                            StrokeShape="RoundRectangle 8"
+                            StrokeThickness="0">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{StaticResource DangerConfirmColor}"
+                                                          HoverColor="{StaticResource DangerConfirmHoverColor}"
+                                                          PressColor="{StaticResource DangerConfirmPressColor}"
+                                                          HapticStyle="Confirm" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnInlineDeleteConfirm" />
+                        </Border.GestureRecognizers>
+                        <Label Text="Delete"
+                               TextColor="White"
+                               FontFamily="OpenSansSemibold"
+                               FontSize="{OnPlatform WinUI='12', Android='11', Default='12'}"
+                               Padding="{OnPlatform WinUI='10,7', Android='4,6', Default='10,7'}"
+                               HorizontalOptions="Center"
+                               VerticalOptions="Center" />
+                    </Border>
+
+                    <Border x:Name="InlineDeleteCancelBorder"
+                            Grid.Column="2"
+                            StrokeShape="RoundRectangle 8"
+                            StrokeThickness="0">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
+                                                          HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                          PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnInlineDeleteCancel" />
+                        </Border.GestureRecognizers>
+                        <Label Text="Cancel"
+                               FontFamily="OpenSansSemibold"
+                               FontSize="{OnPlatform WinUI='12', Android='11', Default='12'}"
+                               Padding="{OnPlatform WinUI='10,7', Android='8,6', Default='10,7'}"
+                               HorizontalOptions="Center"
+                               VerticalOptions="Center" />
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Border>
 </ContentView>

@@ -1,15 +1,21 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
+using JabberJay.Models;
 
 namespace JabberJay.Platforms.Android;
 
-public class SoundboardClient
+public class SoundboardClient : IDisposable
 {
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(8);
+
     private TcpClient? _client;
     private NetworkStream? _stream;
     private StreamReader? _reader;
     private StreamWriter? _writer;
+    private List<string>? _prefetchedSounds;
 
     public async Task<bool> ConnectAsync(string serverIpAddress, int port = 5000)
     {
@@ -17,24 +23,25 @@ public class SoundboardClient
         {
             if (_client?.Connected == true)
             {
-                await UpdateSoundListAsync();
+                _prefetchedSounds = await FetchSoundListAsync();
                 return true;
             }
 
             Disconnect(); // Reset any existing dead connection state
 
-            _client = new TcpClient();
-            await _client.ConnectAsync(serverIpAddress, port);
+            _client = new TcpClient { NoDelay = true };
+            using CancellationTokenSource cts = new(ConnectTimeout);
+            await _client.ConnectAsync(serverIpAddress, port, cts.Token);
 
             if (_client.Connected)
             {
                 _stream = _client.GetStream();
                 _reader = new StreamReader(_stream, Encoding.UTF8);
                 _writer = new StreamWriter(_stream, Encoding.UTF8) { AutoFlush = true };
-                
-                Console.WriteLine("Connected to server.");
 
-                await UpdateSoundListAsync();
+                Debug.WriteLine("Connected to server.");
+
+                _prefetchedSounds = await FetchSoundListAsync();
                 return true;
             }
 
@@ -42,17 +49,29 @@ public class SoundboardClient
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Connection error: {ex.Message}");
+            Debug.WriteLine($"Connection error: {ex.Message}");
             Disconnect();
             return false;
         }
     }
 
-    public async Task<List<string>?> UpdateSoundListAsync()
+    public Task<List<string>?> UpdateSoundListAsync()
+    {
+        if (_prefetchedSounds != null)
+        {
+            List<string> cached = _prefetchedSounds;
+            _prefetchedSounds = null;
+            return Task.FromResult<List<string>?>(cached);
+        }
+
+        return FetchSoundListAsync();
+    }
+
+    private async Task<List<string>?> FetchSoundListAsync()
     {
         if (_writer == null || _reader == null)
         {
-            Console.WriteLine("Not connected to server to update list.");
+            Debug.WriteLine("Not connected to server to update list.");
             return null;
         }
 
@@ -63,16 +82,25 @@ public class SoundboardClient
 
             // ReadLineAsync automatically waits until the entire line (\n) arrives across all TCP packets
             string? response = await _reader.ReadLineAsync();
-            if (!string.IsNullOrEmpty(response))
+            if (response != null)
             {
-                var sounds = response.Split('|').ToList();
-                Console.WriteLine($"Received {sounds.Count} sounds from server.");
+                string trimmed = response.Trim();
+                if (trimmed.Length == 0)
+                {
+                    return [];
+                }
+
+                List<string> sounds = trimmed.StartsWith('[')
+                    ? JsonSerializer.Deserialize(trimmed, AudioJsonContext.Default.ListString) ?? []
+                    : [.. trimmed.Split('|', StringSplitOptions.RemoveEmptyEntries)];
+
+                Debug.WriteLine($"Received {sounds.Count} sounds from server.");
                 return sounds;
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error updating sound list: {ex.Message}");
+            Debug.WriteLine($"Error updating sound list: {ex.Message}");
             Disconnect();
         }
         return null;
@@ -82,19 +110,19 @@ public class SoundboardClient
     {
         if (_writer == null)
         {
-            Console.WriteLine("Not connected to server.");
+            Debug.WriteLine("Not connected to server.");
             return false;
         }
 
         try
         {
             await _writer.WriteLineAsync(command);
-            Console.WriteLine($"Sent command: {command}");
+            Debug.WriteLine($"Sent command: {command}");
             return true;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error sending command: {ex.Message}");
+            Debug.WriteLine($"Error sending command: {ex.Message}");
             Disconnect();
             return false;
         }
@@ -102,6 +130,7 @@ public class SoundboardClient
 
     public void Disconnect()
     {
+        _prefetchedSounds = null;
         _reader?.Dispose();
         _reader = null;
         _writer?.Dispose();
@@ -110,6 +139,12 @@ public class SoundboardClient
         _stream = null;
         _client?.Close();
         _client = null;
-        Console.WriteLine("Disconnected from server.");
+        Debug.WriteLine("Disconnected from server.");
+    }
+
+    public void Dispose()
+    {
+        Disconnect();
+        GC.SuppressFinalize(this);
     }
 }

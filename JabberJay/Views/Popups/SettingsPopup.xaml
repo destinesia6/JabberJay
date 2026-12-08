@@ -2,74 +2,152 @@
 <toolkit:Popup xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
                xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
                xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+               xmlns:helpers="clr-namespace:JabberJay.Helpers"
                x:Class="JabberJay.Views.Popups.SettingsPopup"
                Color="Transparent"
-               CanBeDismissedByTappingOutsideOfPopup="True">
+               CanBeDismissedByTappingOutsideOfPopup="True"
+               Opened="OnPopupOpened">
 
-    <Border BackgroundColor="Black"
+    <Border x:Name="PopupCard"
             Padding="24"
-            StrokeShape="RoundRectangle 15"
-            StrokeThickness="0"
-            WidthRequest="460"
-            MaximumWidthRequest="600"
+            StrokeShape="RoundRectangle 22"
+            StrokeThickness="1"
+            WidthRequest="440"
+            MaximumWidthRequest="520"
             HorizontalOptions="Fill"
-            VerticalOptions="Center">
-        <VerticalStackLayout Spacing="15">
+            VerticalOptions="Center"
+            BackgroundColor="{AppThemeBinding Light={StaticResource PopupGlassLight}, Dark={StaticResource PopupGlassDark}}"
+            Stroke="{AppThemeBinding Light={StaticResource GlassStrokeLight}, Dark={StaticResource GlassStrokeDark}}">
+        <Border.Shadow>
+            <Shadow Brush="#66000000" Offset="0,12" Radius="24" Opacity="0.45" />
+        </Border.Shadow>
+
+        <VerticalStackLayout Spacing="14">
             <Label Text="Settings"
-                   FontSize="Title"
-                   FontAttributes="Bold"
-                   HorizontalOptions="Center"
-                   TextColor="White" />
+                   FontFamily="OpenSansSemibold"
+                   FontSize="20"
+                   HorizontalOptions="Center" />
+
+            <Label Text="Backup &amp; Restore"
+                   FontFamily="OpenSansSemibold"
+                   FontSize="12"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
 
             <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                <Button x:Name="ExportButton"
+                <Border x:Name="ExportButton"
                         Grid.Column="0"
-                        Text="Export"
-                        Clicked="OnExportClicked"
-                        BackgroundColor="MediumPurple"
-                        TextColor="White"
-                        CornerRadius="10"
-                        HorizontalOptions="Fill" />
+                        StrokeShape="RoundRectangle 12"
+                        StrokeThickness="0"
+                        HeightRequest="42">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
+                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
+                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnExportClicked" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="ExportButtonLabel"
+                           Text="Export"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="14"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center" />
+                </Border>
 
-                <Button x:Name="ImportButton"
+                <Border x:Name="ImportButton"
                         Grid.Column="1"
-                        Text="Import"
-                        Clicked="OnImportClicked"
-                        BackgroundColor="MediumPurple"
-                        TextColor="White"
-                        CornerRadius="10"
-                        HorizontalOptions="Fill" />
+                        StrokeShape="RoundRectangle 12"
+                        StrokeThickness="0"
+                        HeightRequest="42">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
+                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
+                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnImportClicked" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="ImportButtonLabel"
+                           Text="Import"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="14"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center" />
+                </Border>
             </Grid>
 
-            <Entry x:Name="PortInput"
-                   Placeholder="Enter a port"
-                   Keyboard="Numeric"
-                   ClearButtonVisibility="WhileEditing"
-                   TextColor="White"
-                   PlaceholderColor="Gray"
-                   HorizontalOptions="Fill" />
+            <Label Text="Network Port"
+                   FontFamily="OpenSansSemibold"
+                   FontSize="12"
+                   Margin="0,4,0,-8"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
 
-            <Entry x:Name="IPInput"
-                   Placeholder="Enter IP Address"
-                   Keyboard="Text"
-                   ClearButtonVisibility="WhileEditing"
-                   TextColor="White"
-                   PlaceholderColor="Gray"
-                   HorizontalOptions="Fill">
-                <Entry.IsVisible>
+            <Border StrokeShape="RoundRectangle 12"
+                    StrokeThickness="1"
+                    Padding="12,2"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource GlassInputLight}, Dark={StaticResource GlassInputDark}}"
+                    Stroke="{AppThemeBinding Light={StaticResource GlassDividerBrushLight}, Dark={StaticResource GlassDividerBrushDark}}">
+                <Entry x:Name="PortInput"
+                       StyleId="GlassEntry"
+                       Placeholder="Enter a port"
+                       Keyboard="Numeric"
+                       ClearButtonVisibility="WhileEditing"
+                       TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                       PlaceholderColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                       FontSize="14"
+                       HorizontalOptions="Fill" />
+            </Border>
+
+            <VerticalStackLayout Spacing="6">
+                <VerticalStackLayout.IsVisible>
                     <OnPlatform x:TypeArguments="x:Boolean">
                         <On Platform="Android" Value="True" />
                         <On Platform="Windows, iOS, MacCatalyst" Value="False" />
                     </OnPlatform>
-                </Entry.IsVisible>
-            </Entry>
+                </VerticalStackLayout.IsVisible>
 
-            <Button Text="Submit"
-                    Clicked="OnSubmitClicked"
-                    BackgroundColor="MediumPurple"
-                    TextColor="White"
-                    CornerRadius="10"
-                    HorizontalOptions="Fill" />
+                <Label Text="Remote PC IP Address"
+                       FontFamily="OpenSansSemibold"
+                       FontSize="12"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}" />
+
+                <Border StrokeShape="RoundRectangle 12"
+                        StrokeThickness="1"
+                        Padding="12,2"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource GlassInputLight}, Dark={StaticResource GlassInputDark}}"
+                        Stroke="{AppThemeBinding Light={StaticResource GlassDividerBrushLight}, Dark={StaticResource GlassDividerBrushDark}}">
+                    <Entry x:Name="IPInput"
+                           StyleId="GlassEntry"
+                           Placeholder="Enter IP Address"
+                           Keyboard="Text"
+                           ClearButtonVisibility="WhileEditing"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                           PlaceholderColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                           FontSize="14"
+                           HorizontalOptions="Fill" />
+                </Border>
+            </VerticalStackLayout>
+
+            <Border Margin="0,4,0,0"
+                    StrokeShape="RoundRectangle 12"
+                    StrokeThickness="0"
+                    HeightRequest="44">
+                <Border.Behaviors>
+                    <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                                  HoverColor="{StaticResource AccentButtonHoverColor}"
+                                                  PressColor="{StaticResource AccentButtonPressColor}" />
+                </Border.Behaviors>
+                <Border.GestureRecognizers>
+                    <TapGestureRecognizer Tapped="OnSubmitClicked" />
+                </Border.GestureRecognizers>
+                <Label Text="Save Settings"
+                       TextColor="White"
+                       FontFamily="OpenSansSemibold"
+                       FontSize="14"
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center" />
+            </Border>
         </VerticalStackLayout>
     </Border>
 </toolkit:Popup>

@@ -10,6 +10,12 @@ public class BsonSettingsStore : ISettingsStore
   private readonly string _outputDevicePath;
   private readonly string _bindingsPath;
   private readonly JsonSerializer _serializer = new();
+  private readonly object _cacheLock = new();
+
+  private AppConfig? _cachedNetSettings;
+  private string? _cachedOutputDevice;
+  private bool _outputDeviceLoaded;
+  private Dictionary<string, SoundBindingEntry>? _cachedBindings;
 
   public string AppDataDirectory { get; }
   public string SoundsDirectory { get; }
@@ -23,6 +29,17 @@ public class BsonSettingsStore : ISettingsStore
     _bindingsPath = Path.Combine(AppDataDirectory, "Bindings.bson");
   }
 
+  public void InvalidateCache()
+  {
+    lock (_cacheLock)
+    {
+      _cachedNetSettings = null;
+      _cachedOutputDevice = null;
+      _outputDeviceLoaded = false;
+      _cachedBindings = null;
+    }
+  }
+
   public string NormalizeSoundKey(string keyOrPath)
   {
     if (string.Equals(keyOrPath, "stop", StringComparison.OrdinalIgnoreCase))
@@ -30,86 +47,159 @@ public class BsonSettingsStore : ISettingsStore
       return "stop";
     }
 
-    string normalized = keyOrPath.Replace('\\', '/');
-    return Path.GetFileName(normalized);
+    int lastSep = keyOrPath.AsSpan().LastIndexOfAny('\\', '/');
+    return lastSep >= 0 ? keyOrPath[(lastSep + 1)..] : keyOrPath;
   }
 
   public AppConfig LoadNetSettings()
   {
-    if (!File.Exists(_netSettingsPath))
+    lock (_cacheLock)
     {
-      AppConfig defaultConfig = new() { Port = 5000, IpAddress = string.Empty };
-      SaveNetSettings(defaultConfig);
-      return defaultConfig;
+      if (_cachedNetSettings != null)
+      {
+        return CloneConfig(_cachedNetSettings);
+      }
     }
 
-    try
+    AppConfig loaded;
+    if (!File.Exists(_netSettingsPath))
     {
-      using FileStream fs = new(_netSettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-      using BsonDataReader reader = new(fs);
-      return _serializer.Deserialize<AppConfig>(reader) ?? new AppConfig { Port = 5000, IpAddress = string.Empty };
+      loaded = new AppConfig { Port = 5000, IpAddress = string.Empty };
+      WriteBsonAtomic(_netSettingsPath, loaded);
     }
-    catch (Exception ex)
+    else
     {
-      Console.WriteLine($"Error loading NetSettings.bson: {ex.Message}");
-      return new AppConfig { Port = 5000, IpAddress = string.Empty };
+      try
+      {
+        using FileStream fs = new(_netSettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using BsonDataReader reader = new(fs);
+        loaded = _serializer.Deserialize<AppConfig>(reader) ?? new AppConfig { Port = 5000, IpAddress = string.Empty };
+      }
+      catch (Exception ex)
+      {
+        Console.WriteLine($"Error loading NetSettings.bson: {ex.Message}");
+        return new AppConfig { Port = 5000, IpAddress = string.Empty };
+      }
     }
+
+    lock (_cacheLock)
+    {
+      _cachedNetSettings = CloneConfig(loaded);
+    }
+
+    return loaded;
   }
 
   public void SaveNetSettings(AppConfig config)
   {
-    WriteBsonAtomic(_netSettingsPath, config);
+    AppConfig copy = CloneConfig(config);
+    lock (_cacheLock)
+    {
+      _cachedNetSettings = copy;
+    }
+
+    WriteBsonAtomic(_netSettingsPath, copy);
   }
 
   public string? LoadOutputDevice()
   {
-    if (!File.Exists(_outputDevicePath)) return null;
+    lock (_cacheLock)
+    {
+      if (_outputDeviceLoaded)
+      {
+        return _cachedOutputDevice;
+      }
+    }
 
-    try
+    string? loaded = null;
+    if (File.Exists(_outputDevicePath))
     {
-      using FileStream fs = new(_outputDevicePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-      using BsonDataReader reader = new(fs);
-      OutputDeviceConfig? config = _serializer.Deserialize<OutputDeviceConfig>(reader);
-      return config?.OutputDevice;
+      try
+      {
+        using FileStream fs = new(_outputDevicePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        using BsonDataReader reader = new(fs);
+        OutputDeviceConfig? config = _serializer.Deserialize<OutputDeviceConfig>(reader);
+        loaded = config?.OutputDevice;
+      }
+      catch (Exception ex)
+      {
+        Console.WriteLine($"Error loading Output.bson: {ex.Message}");
+        return null;
+      }
     }
-    catch (Exception ex)
+
+    lock (_cacheLock)
     {
-      Console.WriteLine($"Error loading Output.bson: {ex.Message}");
-      return null;
+      _cachedOutputDevice = loaded;
+      _outputDeviceLoaded = true;
     }
+
+    return loaded;
   }
 
   public void SaveOutputDevice(string outputDeviceName)
   {
+    lock (_cacheLock)
+    {
+      _cachedOutputDevice = outputDeviceName;
+      _outputDeviceLoaded = true;
+    }
+
     WriteBsonAtomic(_outputDevicePath, new OutputDeviceConfig { OutputDevice = outputDeviceName });
   }
 
   public Dictionary<string, SoundBindingEntry> LoadBindings()
   {
+    lock (_cacheLock)
+    {
+      if (_cachedBindings != null)
+      {
+        return CloneBindings(_cachedBindings);
+      }
+    }
+
     Dictionary<string, SoundBindingEntry> normalized = new(StringComparer.OrdinalIgnoreCase);
-    if (!File.Exists(_bindingsPath)) return normalized;
+    if (!File.Exists(_bindingsPath))
+    {
+      lock (_cacheLock)
+      {
+        _cachedBindings = normalized;
+      }
+      return new Dictionary<string, SoundBindingEntry>(StringComparer.OrdinalIgnoreCase);
+    }
 
     try
     {
       using FileStream fs = new(_bindingsPath, FileMode.Open, FileAccess.Read, FileShare.Read);
       using BsonDataReader reader = new(fs);
       Dictionary<string, SoundBindingEntry>? raw = _serializer.Deserialize<Dictionary<string, SoundBindingEntry>>(reader);
-      if (raw == null) return normalized;
-
-      foreach (KeyValuePair<string, SoundBindingEntry> entry in raw)
+      if (raw != null)
       {
-        if (string.IsNullOrWhiteSpace(entry.Key) || entry.Value == null) continue;
-        string key = NormalizeSoundKey(entry.Key);
-        if (string.IsNullOrEmpty(key)) continue;
-        normalized[key] = entry.Value;
+        foreach (KeyValuePair<string, SoundBindingEntry> entry in raw)
+        {
+          if (string.IsNullOrWhiteSpace(entry.Key) || entry.Value == null) continue;
+          string key = NormalizeSoundKey(entry.Key);
+          if (string.IsNullOrEmpty(key)) continue;
+          normalized[key] = new SoundBindingEntry
+          {
+            Binding = entry.Value.Binding,
+            Volume = entry.Value.Volume
+          };
+        }
       }
     }
     catch (Exception ex)
     {
       Console.WriteLine($"Error loading Bindings.bson: {ex.Message}");
+      return normalized;
     }
 
-    return normalized;
+    lock (_cacheLock)
+    {
+      _cachedBindings = normalized;
+    }
+
+    return CloneBindings(normalized);
   }
 
   public void SaveBindings(IDictionary<string, SoundBindingEntry> bindings)
@@ -128,7 +218,33 @@ public class BsonSettingsStore : ISettingsStore
       };
     }
 
+    lock (_cacheLock)
+    {
+      _cachedBindings = CloneBindings(filtered);
+    }
+
     WriteBsonAtomic(_bindingsPath, filtered);
+  }
+
+  private static AppConfig CloneConfig(AppConfig source) => new()
+  {
+    Port = source.Port,
+    IpAddress = source.IpAddress,
+    ServerStarted = source.ServerStarted
+  };
+
+  private static Dictionary<string, SoundBindingEntry> CloneBindings(Dictionary<string, SoundBindingEntry> source)
+  {
+    Dictionary<string, SoundBindingEntry> clone = new(source.Count, StringComparer.OrdinalIgnoreCase);
+    foreach (KeyValuePair<string, SoundBindingEntry> kvp in source)
+    {
+      clone[kvp.Key] = new SoundBindingEntry
+      {
+        Binding = kvp.Value.Binding,
+        Volume = kvp.Value.Volume
+      };
+    }
+    return clone;
   }
 
   private void WriteBsonAtomic<T>(string targetPath, T value)

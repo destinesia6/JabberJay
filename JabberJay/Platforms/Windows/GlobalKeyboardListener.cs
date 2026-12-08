@@ -27,11 +27,8 @@ public class GlobalKeyboardListener : IDisposable
 
   private IntPtr SetHook(HookProc proc)
   {
-    using (System.Diagnostics.ProcessModule? module = System.Diagnostics.Process.GetCurrentProcess().MainModule)
-    {
-      IntPtr moduleHandle = module != null ? GetModuleHandle(module.ModuleName) : IntPtr.Zero;
-      return SetWindowsHookEx(WH_KEYBOARD_LL, proc, moduleHandle, 0);
-    }
+    IntPtr moduleHandle = GetModuleHandle(null);
+    return SetWindowsHookEx(WH_KEYBOARD_LL, proc, moduleHandle, 0);
   }
 
   private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
@@ -73,9 +70,9 @@ public class GlobalKeyboardListener : IDisposable
   [return: MarshalAs(UnmanagedType.Bool)]
   private static extern bool UnhookWindowsHookEx(IntPtr hhk);
 
-  [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+  [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = false)]
   private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
 
   [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-  private static extern IntPtr GetModuleHandle(string lpModuleName);
+  private static extern IntPtr GetModuleHandle(string? lpModuleName);
 }

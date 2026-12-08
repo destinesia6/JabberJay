@@ -5,7 +5,7 @@ using JabberJay.Services;
 
 namespace JabberJay.Platforms.Windows;
 
-public class WindowsRemoteControlService : IRemoteControlService
+public class WindowsRemoteControlService : IRemoteControlService, IDisposable
 {
   private SoundboardServer? _server;
 
@@ -71,8 +71,11 @@ public class WindowsRemoteControlService : IRemoteControlService
           continue;
         }
 
-        string desc = networkInterface.Description.ToLowerInvariant();
-        if (desc.Contains("virtual") || desc.Contains("vpn") || desc.Contains("tap") || desc.Contains("wintun"))
+        string desc = networkInterface.Description;
+        if (desc.Contains("virtual", StringComparison.OrdinalIgnoreCase) ||
+            desc.Contains("vpn", StringComparison.OrdinalIgnoreCase) ||
+            desc.Contains("tap", StringComparison.OrdinalIgnoreCase) ||
+            desc.Contains("wintun", StringComparison.OrdinalIgnoreCase))
         {
           continue;
         }
@@ -106,11 +109,17 @@ public class WindowsRemoteControlService : IRemoteControlService
 
   private static bool IsPrivateIPv4(IPAddress address)
   {
-    byte[] bytes = address.GetAddressBytes();
-    if (bytes.Length != 4) return false;
+    Span<byte> bytes = stackalloc byte[4];
+    if (!address.TryWriteBytes(bytes, out int written) || written != 4) return false;
     if (bytes[0] == 10) return true;
     if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31) return true;
     if (bytes[0] == 192 && bytes[1] == 168) return true;
     return false;
+  }
+
+  public void Dispose()
+  {
+    StopServer();
+    GC.SuppressFinalize(this);
   }
 }

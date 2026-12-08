@@ -15,7 +15,7 @@ public static class CloudSoundImporter
     try
     {
       progress?.Report(new SoundImportProgress(0, "Requesting download URL from Cloud..."));
-      AudioResponse? apiResponse = await apiService.RequestAudioDownloadUrl(url);
+      AudioResponse? apiResponse = await apiService.RequestAudioDownloadUrl(url, cancellationToken);
       if (apiResponse == null || string.IsNullOrEmpty(apiResponse.DownloadUrl))
       {
         return new SoundImportResult(
@@ -31,8 +31,10 @@ public static class CloudSoundImporter
         progress?.Report(new SoundImportProgress(p.Percentage, status));
       });
 
-      string? downloadedFilePath = await Task.Run(
-        () => apiService.DownloadFile(apiResponse.DownloadUrl, outputDirectory, apiProgress),
+      string? downloadedFilePath = await apiService.DownloadFile(
+        apiResponse.DownloadUrl,
+        outputDirectory,
+        apiProgress,
         cancellationToken);
 
       if (string.IsNullOrEmpty(downloadedFilePath) || !File.Exists(downloadedFilePath))

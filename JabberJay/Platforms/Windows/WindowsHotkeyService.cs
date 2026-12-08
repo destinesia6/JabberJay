@@ -1,10 +1,13 @@
 using JabberJay.Services;
+using Windows.System;
 using KeyEventArgs = JabberJay.Services.KeyEventArgs;
 
 namespace JabberJay.Platforms.Windows;
 
-public class WindowsHotkeyService : IHotkeyService
+public class WindowsHotkeyService : IHotkeyService, IDisposable
 {
+  private static readonly string?[] KeyNameCache = new string?[256];
+
   private readonly IKeyboardListener _keyboardListener;
   private GlobalKeyboardListener? _globalKeyboardListener;
 
@@ -21,8 +24,12 @@ public class WindowsHotkeyService : IHotkeyService
 
   public void StartGlobalHook()
   {
-    StopGlobalHook();
-    _globalKeyboardListener = new GlobalKeyboardListener(key => GlobalKeyPressed?.Invoke(this, key.ToString()));
+    if (_globalKeyboardListener != null)
+    {
+      return;
+    }
+
+    _globalKeyboardListener = new GlobalKeyboardListener(key => GlobalKeyPressed?.Invoke(this, GetKeyName(key)));
   }
 
   public void StopGlobalHook()
@@ -52,5 +59,24 @@ public class WindowsHotkeyService : IHotkeyService
     {
       CapturedKeyPressed?.Invoke(this, e.KeyCode);
     }
+  }
+
+  private static string GetKeyName(VirtualKey key)
+  {
+    uint code = (uint)key;
+    if (code < (uint)KeyNameCache.Length)
+    {
+      return KeyNameCache[code] ??= key.ToString();
+    }
+
+    return key.ToString();
+  }
+
+  public void Dispose()
+  {
+    StopGlobalHook();
+    CancelKeyCapture();
+    _keyboardListener.KeyDown -= OnCaptureKeyDown;
+    GC.SuppressFinalize(this);
   }
 }

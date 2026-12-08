@@ -6,48 +6,149 @@
 
     <!-- Note: For Android please see also Platforms\Android\Resources\values\colors.xml -->
 
-    <Color x:Key="Primary">#512BD4</Color>
-    <Color x:Key="PrimaryDark">#ac99ea</Color>
-    <Color x:Key="PrimaryDarkText">#242424</Color>
-    <Color x:Key="Secondary">#DFD8F7</Color>
-    <Color x:Key="SecondaryDarkText">#9880e5</Color>
-    <Color x:Key="Tertiary">#2B0B98</Color>
+    <Color x:Key="Primary">#5E5CE6</Color>
+    <Color x:Key="PrimaryDark">#818CF8</Color>
+    <Color x:Key="PrimaryDarkText">#1E293B</Color>
+    <Color x:Key="Secondary">#E0E7FF</Color>
+    <Color x:Key="SecondaryDarkText">#A5B4FC</Color>
+    <Color x:Key="Tertiary">#3730A3</Color>
 
     <Color x:Key="White">White</Color>
     <Color x:Key="Black">Black</Color>
     <Color x:Key="Magenta">#D600AA</Color>
-    <Color x:Key="MidnightBlue">#190649</Color>
-    <Color x:Key="OffBlack">#1f1f1f</Color>
+    <Color x:Key="MidnightBlue">#1E1B4B</Color>
+    <Color x:Key="OffBlack">#0E1117</Color>
 
-    <Color x:Key="Gray100">#E1E1E1</Color>
-    <Color x:Key="Gray200">#C8C8C8</Color>
-    <Color x:Key="Gray300">#ACACAC</Color>
-    <Color x:Key="Gray400">#919191</Color>
-    <Color x:Key="Gray500">#6E6E6E</Color>
-    <Color x:Key="Gray600">#404040</Color>
-    <Color x:Key="Gray900">#212121</Color>
-    <Color x:Key="Gray950">#141414</Color>
+    <Color x:Key="Gray100">#F1F5F9</Color>
+    <Color x:Key="Gray200">#E2E8F0</Color>
+    <Color x:Key="Gray300">#CBD5E1</Color>
+    <Color x:Key="Gray400">#94A3B8</Color>
+    <Color x:Key="Gray500">#64748B</Color>
+    <Color x:Key="Gray600">#475569</Color>
+    <Color x:Key="Gray900">#1E293B</Color>
+    <Color x:Key="Gray950">#0F172A</Color>
 
-    <Color x:Key="AccentButtonColor">#5e4dff</Color>
-    <Color x:Key="AccentButtonHoverColor">#341efa</Color>
-    <Color x:Key="AccentButtonPressColor">#786af7</Color>
+    <!-- Matte Studio Surfaces -->
+    <Color x:Key="SurfaceCanvasDark">#0E1117</Color>
+    <Color x:Key="SurfaceCanvasLight">#F4F5F7</Color>
 
-    <Color x:Key="StopButtonColor">#f70202</Color>
-    <Color x:Key="StopButtonHoverColor">#b00404</Color>
-    <Color x:Key="StopButtonPressColor">#6b0101</Color>
+    <Color x:Key="SurfaceBarDark">#161B24</Color>
+    <Color x:Key="SurfaceBarLight">#FFFFFF</Color>
 
-    <Color x:Key="RemoveButtonColor">LightCoral</Color>
-    <Color x:Key="RemoveButtonHoverColor">#ff2b2b</Color>
-    <Color x:Key="RemoveButtonPressColor">#786af7</Color>
+    <Color x:Key="SurfaceCardDark">#1C222E</Color>
+    <Color x:Key="SurfaceCardLight">#FFFFFF</Color>
 
-    <Color x:Key="ConfirmButtonColor">#00ab0b</Color>
-    <Color x:Key="ConfirmButtonHoverColor">#017509</Color>
-    <Color x:Key="CancelButtonColor">#c40000</Color>
-    <Color x:Key="CancelButtonHoverColor">#850000</Color>
+    <Color x:Key="SurfaceCardFooterDark">#151A23</Color>
+    <Color x:Key="SurfaceCardFooterLight">#F8FAFC</Color>
 
+    <Color x:Key="SurfaceRecessedDark">#11151D</Color>
+    <Color x:Key="SurfaceRecessedLight">#EEF0F4</Color>
+
+    <Color x:Key="SurfaceControlDark">#242B3A</Color>
+    <Color x:Key="SurfaceControlLight">#EAECEF</Color>
+    <Color x:Key="SurfaceControlHoverDark">#2E374A</Color>
+    <Color x:Key="SurfaceControlHoverLight">#DFE3EC</Color>
+    <Color x:Key="SurfaceControlPressDark">#384358</Color>
+    <Color x:Key="SurfaceControlPressLight">#CFD6E3</Color>
+
+    <Color x:Key="SurfaceDrawerDark">#151A23</Color>
+    <Color x:Key="SurfaceDrawerLight">#FFFFFF</Color>
+
+    <Color x:Key="SurfaceToastDark">#202736</Color>
+    <Color x:Key="SurfaceToastLight">#FFFFFF</Color>
+
+    <!-- Matte Borders & Dividers -->
+    <Color x:Key="BorderSubtleDark">#2A3244</Color>
+    <Color x:Key="BorderSubtleLight">#E2E6EE</Color>
+    <Color x:Key="BorderStrongDark">#3A455C</Color>
+    <Color x:Key="BorderStrongLight">#CBD2DF</Color>
+
+    <SolidColorBrush x:Key="BorderSubtleBrushDark" Color="{StaticResource BorderSubtleDark}" />
+    <SolidColorBrush x:Key="BorderSubtleBrushLight" Color="{StaticResource BorderSubtleLight}" />
+    <SolidColorBrush x:Key="BorderStrongBrushDark" Color="{StaticResource BorderStrongDark}" />
+    <SolidColorBrush x:Key="BorderStrongBrushLight" Color="{StaticResource BorderStrongLight}" />
+    <SolidColorBrush x:Key="AccentStrokeBrush" Color="#5E5CE6" />
+    <SolidColorBrush x:Key="StopStrokeBrush" Color="#B91C1C" />
+
+    <!-- Semantic Accents -->
+    <Color x:Key="AccentButtonColor">#5E5CE6</Color>
+    <Color x:Key="AccentButtonHoverColor">#6D6BEB</Color>
+    <Color x:Key="AccentButtonPressColor">#4B49D1</Color>
+
+    <Color x:Key="AccentTintDark">#23244A</Color>
+    <Color x:Key="AccentTintHoverDark">#2E3061</Color>
+    <Color x:Key="AccentTintPressDark">#3B3E7A</Color>
+    <Color x:Key="AccentTintLight">#ECEBFC</Color>
+    <Color x:Key="AccentTintHoverLight">#E0DEFA</Color>
+    <Color x:Key="AccentTintPressLight">#D0CCF7</Color>
+
+    <Color x:Key="AccentSecondaryColor">#23244A</Color>
+    <Color x:Key="AccentSecondaryHoverColor">#2E3061</Color>
+    <Color x:Key="AccentSecondaryPressColor">#3B3E7A</Color>
+
+    <Color x:Key="PlayBadgeBgDark">#25274D</Color>
+    <Color x:Key="PlayBadgeBgLight">#ECEBFC</Color>
+    <Color x:Key="PlayBadgeActiveBg">#5E5CE6</Color>
+
+    <!-- Linked Stop + Stop Bind Segmented Control -->
+    <Color x:Key="StopButtonColor">#DC2626</Color>
+    <Color x:Key="StopButtonHoverColor">#EF4444</Color>
+    <Color x:Key="StopButtonPressColor">#B91C1C</Color>
+    <Color x:Key="StopSegmentDividerColor">#F87171</Color>
+
+    <Color x:Key="RemoveTintDark">#2D1C22</Color>
+    <Color x:Key="RemoveTintLight">#FEE2E2</Color>
+    <Color x:Key="RemoveButtonColor">#2D1C22</Color>
+    <Color x:Key="RemoveButtonHoverColor">#DC2626</Color>
+    <Color x:Key="RemoveButtonPressColor">#B91C1C</Color>
+
+    <Color x:Key="DangerConfirmColor">#DC2626</Color>
+    <Color x:Key="DangerConfirmHoverColor">#EF4444</Color>
+    <Color x:Key="DangerConfirmPressColor">#B91C1C</Color>
+
+    <Color x:Key="ConfirmButtonColor">#10B981</Color>
+    <Color x:Key="ConfirmButtonHoverColor">#059669</Color>
+    <Color x:Key="ConfirmButtonPressColor">#047857</Color>
+
+    <Color x:Key="CancelButtonColor">#334155</Color>
+    <Color x:Key="CancelButtonHoverColor">#475569</Color>
+    <Color x:Key="CancelButtonPressColor">#1E293B</Color>
+
+    <Color x:Key="PlayingGlowColor">#10B981</Color>
+    <Color x:Key="PlayingAccentColor">#5E5CE6</Color>
+    <Color x:Key="BindingHighlightColor">#D97706</Color>
+    <Color x:Key="StatusOnlineColor">#10B981</Color>
+    <Color x:Key="StatusOfflineColor">#64748B</Color>
+
+    <!-- Typography -->
+    <Color x:Key="TextPrimaryDark">#F1F5F9</Color>
+    <Color x:Key="TextPrimaryLight">#0F172A</Color>
+    <Color x:Key="TextSecondaryDark">#94A3B8</Color>
+    <Color x:Key="TextSecondaryLight">#475569</Color>
+    <Color x:Key="TextMutedDark">#64748B</Color>
+    <Color x:Key="TextMutedLight">#94A3B8</Color>
+    <SolidColorBrush x:Key="TextPrimaryBrushLight" Color="{StaticResource TextPrimaryLight}" />
+    <SolidColorBrush x:Key="TextPrimaryBrushDark" Color="{StaticResource TextPrimaryDark}" />
+
+    <!-- Legacy / Popup Resource Aliases (for Views\Popups compatibility) -->
+    <Color x:Key="PopupGlassDark">#161B24</Color>
+    <Color x:Key="PopupGlassLight">#FFFFFF</Color>
+    <Color x:Key="PopupCardBackgroundDark">#161B24</Color>
     <Color x:Key="PopupCardBackgroundLight">#FFFFFF</Color>
-    <Color x:Key="PopupCardBackgroundDark">#2a2a2a</Color>
+    <Color x:Key="GlassInputDark">#11151D</Color>
+    <Color x:Key="GlassInputLight">#EEF0F4</Color>
+    <Color x:Key="GlassSubtleDark">#242B3A</Color>
+    <Color x:Key="GlassSubtleLight">#EAECEF</Color>
+    <Color x:Key="GlassSubtleHoverDark">#2E374A</Color>
+    <Color x:Key="GlassSubtleHoverLight">#DFE3EC</Color>
+    <Color x:Key="GlassSubtlePressDark">#384358</Color>
+    <Color x:Key="GlassSubtlePressLight">#CFD6E3</Color>
+    <SolidColorBrush x:Key="GlassStrokeDark" Color="{StaticResource BorderStrongDark}" />
+    <SolidColorBrush x:Key="GlassStrokeLight" Color="{StaticResource BorderStrongLight}" />
+    <SolidColorBrush x:Key="GlassDividerBrushDark" Color="{StaticResource BorderSubtleDark}" />
+    <SolidColorBrush x:Key="GlassDividerBrushLight" Color="{StaticResource BorderSubtleLight}" />
 
+    <!-- Standard Brushes -->
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}"/>
     <SolidColorBrush x:Key="SecondaryBrush" Color="{StaticResource Secondary}"/>
     <SolidColorBrush x:Key="TertiaryBrush" Color="{StaticResource Tertiary}"/>
@@ -62,4 +163,5 @@
     <SolidColorBrush x:Key="Gray600Brush" Color="{StaticResource Gray600}"/>
     <SolidColorBrush x:Key="Gray900Brush" Color="{StaticResource Gray900}"/>
     <SolidColorBrush x:Key="Gray950Brush" Color="{StaticResource Gray950}"/>
+    <SolidColorBrush x:Key="PlayingGlowBrush" Color="{StaticResource PlayingGlowColor}"/>
 </ResourceDictionary>

@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<ContentView
+    x:Class="JabberJay.Controls.RemoteSoundCardView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:helpers="clr-namespace:JabberJay.Helpers"
+    xmlns:models="clr-namespace:JabberJay.Models"
+    x:DataType="models:SoundItem">
+
+    <Border x:Name="CardShell"
+            Padding="0"
+            StrokeThickness="1"
+            Stroke="{AppThemeBinding Light={StaticResource BorderSubtleBrushLight}, Dark={StaticResource BorderSubtleBrushDark}}"
+            StrokeShape="RoundRectangle 12"
+            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}">
+        <Border.Margin>
+            <OnPlatform x:TypeArguments="Thickness">
+                <On Platform="WinUI" Value="6" />
+                <On Platform="Android" Value="4" />
+            </OnPlatform>
+        </Border.Margin>
+
+        <Border x:Name="PlayBorder"
+                HorizontalOptions="Fill"
+                StrokeThickness="0"
+                StrokeShape="RoundRectangle 11">
+            <Border.Behaviors>
+                <helpers:PointerHoverBehavior x:Name="PlayHoverBehavior"
+                                              NormalColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
+                                              HoverColor="{AppThemeBinding Light={StaticResource SurfaceCardFooterLight}, Dark={StaticResource SurfaceControlDark}}"
+                                              PressColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                              ScaleTarget="{x:Reference CardShell}"
+                                              PressScale="0.97" />
+            </Border.Behaviors>
+            <Border.GestureRecognizers>
+                <TapGestureRecognizer Tapped="OnPlayTapped" />
+            </Border.GestureRecognizers>
+
+            <Grid>
+                <Grid ColumnDefinitions="Auto, *">
+                    <Grid.ColumnSpacing>
+                        <OnPlatform x:TypeArguments="x:Double">
+                            <On Platform="WinUI" Value="10" />
+                            <On Platform="Android" Value="6" />
+                        </OnPlatform>
+                    </Grid.ColumnSpacing>
+                    <Grid.Padding>
+                        <OnPlatform x:TypeArguments="Thickness">
+                            <On Platform="WinUI" Value="14,18" />
+                            <On Platform="Android" Value="7,12" />
+                        </OnPlatform>
+                    </Grid.Padding>
+                    <Grid.HeightRequest>
+                        <OnPlatform x:TypeArguments="x:Double">
+                            <On Platform="Android" Value="72" />
+                            <On Platform="WinUI" Value="-1" />
+                        </OnPlatform>
+                    </Grid.HeightRequest>
+
+                    <Border x:Name="PlayBadge"
+                            Grid.Column="0"
+                            StrokeThickness="0"
+                            VerticalOptions="Center"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource PlayBadgeBgLight}, Dark={StaticResource PlayBadgeBgDark}}">
+                        <Border.StrokeShape>
+                            <RoundRectangle>
+                                <RoundRectangle.CornerRadius>
+                                    <OnPlatform x:TypeArguments="CornerRadius">
+                                        <On Platform="WinUI" Value="8" />
+                                        <On Platform="Android" Value="6" />
+                                    </OnPlatform>
+                                </RoundRectangle.CornerRadius>
+                            </RoundRectangle>
+                        </Border.StrokeShape>
+                        <Border.WidthRequest>
+                            <OnPlatform x:TypeArguments="x:Double">
+                                <On Platform="WinUI" Value="30" />
+                                <On Platform="Android" Value="22" />
+                            </OnPlatform>
+                        </Border.WidthRequest>
+                        <Border.HeightRequest>
+                            <OnPlatform x:TypeArguments="x:Double">
+                                <On Platform="WinUI" Value="30" />
+                                <On Platform="Android" Value="22" />
+                            </OnPlatform>
+                        </Border.HeightRequest>
+                        <Label x:Name="PlayIconLabel"
+                               Text="&#x25B6;"
+                               FontSize="{OnPlatform WinUI='10', Android='9', Default='10'}"
+                               TextColor="{StaticResource AccentButtonColor}"
+                               HorizontalOptions="Center"
+                               VerticalOptions="Center"
+                               Margin="1,0,0,0" />
+                    </Border>
+
+                    <Label Grid.Column="1"
+                           ClassId="PlayButton"
+                           Text="{Binding CardTitleText}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                           FontFamily="OpenSansSemibold"
+                           Margin="0"
+                           VerticalOptions="Center"
+                           HorizontalOptions="Fill">
+                        <Label.FontSize>
+                            <OnPlatform x:TypeArguments="x:Double">
+                                <On Platform="WinUI" Value="14" />
+                                <On Platform="Android" Value="12" />
+                            </OnPlatform>
+                        </Label.FontSize>
+                        <Label.LineBreakMode>
+                            <OnPlatform x:TypeArguments="LineBreakMode">
+                                <On Platform="WinUI" Value="TailTruncation" />
+                                <On Platform="Android" Value="TailTruncation" />
+                            </OnPlatform>
+                        </Label.LineBreakMode>
+                        <Label.MaxLines>
+                            <OnPlatform x:TypeArguments="x:Int32">
+                                <On Platform="Android" Value="2" />
+                                <On Platform="WinUI" Value="1" />
+                            </OnPlatform>
+                        </Label.MaxLines>
+                    </Label>
+                </Grid>
+
+                <BoxView x:Name="PlayingDot"
+                         WidthRequest="{OnPlatform WinUI='8', Android='6', Default='8'}"
+                         HeightRequest="{OnPlatform WinUI='8', Android='6', Default='8'}"
+                         CornerRadius="4"
+                         Color="{StaticResource PlayingGlowColor}"
+                         IsVisible="False"
+                         Opacity="0"
+                         Margin="{OnPlatform WinUI='0,6,6,0', Android='0,5,5,0', Default='0,6,6,0'}"
+                         HorizontalOptions="End"
+                         VerticalOptions="Start"
+                         InputTransparent="True" />
+            </Grid>
+        </Border>
+    </Border>
+</ContentView>

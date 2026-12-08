@@ -1,7 +1,7 @@
-using System.Collections.ObjectModel;
 using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using JabberJay.Helpers;
 using JabberJay.Models;
 using JabberJay.Services;
 using NetSparkleUpdater;
@@ -27,8 +27,32 @@ public partial class MainViewModel : ObservableObject
   private string _pendingBindKey = string.Empty;
   private TaskCompletionSource? _stopPressed;
 
-  public ObservableCollection<AudioOutputDevice> OutputDevices { get; } = [];
-  public ObservableCollection<SoundItem> Sounds { get; } = [];
+  private volatile Dictionary<string, SoundItem> _hotkeyMap = new(StringComparer.Ordinal);
+  private volatile Dictionary<string, SoundItem> _soundsByPath = new(StringComparer.OrdinalIgnoreCase);
+  private volatile string? _activeStopBinding;
+  private readonly List<SoundItem> _allSounds = [];
+  private bool _suppressSearchFilter;
+
+  public BatchObservableCollection<AudioOutputDevice> OutputDevices { get; } = [];
+  public BatchObservableCollection<SoundItem> Sounds { get; } = [];
+
+  [ObservableProperty]
+  [NotifyPropertyChangedFor(nameof(HasSearchQuery))]
+  private string _searchQuery = string.Empty;
+
+  [ObservableProperty]
+  private double _cardWidth = DeviceInfo.Platform == DevicePlatform.Android ? 116 : 248;
+
+  public bool HasSearchQuery => !string.IsNullOrWhiteSpace(SearchQuery);
+
+  [ObservableProperty]
+  private bool _isSoundsEmpty;
+
+  [ObservableProperty]
+  private string _emptyStateTitle = "No sounds yet";
+
+  [ObservableProperty]
+  private string _emptyStateSubtitle = "Tap Add Sound or Import to build your soundboard.";
 
   [ObservableProperty]
   private AudioOutputDevice? _selectedOutputDevice;
@@ -40,7 +64,10 @@ public partial class MainViewModel : ObservableObject
   private bool _serverStart;
 
   [ObservableProperty]
+  [NotifyPropertyChangedFor(nameof(HasServerIp))]
   private string _serverIpText = string.Empty;
+
+  public bool HasServerIp => !string.IsNullOrEmpty(ServerIpText);
 
   [ObservableProperty]
   private bool _clientToggle;
@@ -61,13 +88,17 @@ public partial class MainViewModel : ObservableObject
 
   [ObservableProperty]
   [NotifyPropertyChangedFor(nameof(StopBindLabelText))]
+  [NotifyPropertyChangedFor(nameof(HasStopBinding))]
   private string? _stopBinding;
 
   [ObservableProperty]
   [NotifyPropertyChangedFor(nameof(StopBindLabelText))]
+  [NotifyPropertyChangedFor(nameof(HasStopBinding))]
   private bool _isBindingStopKey;
 
   public string StopBindLabelText => IsBindingStopKey ? "Press Key..." : (StopBinding ?? "Bind Key");
+
+  public bool HasStopBinding => ShowKeyBindings && !string.IsNullOrEmpty(StopBinding) && !IsBindingStopKey;
 
   public bool ShowOutputPicker => _remoteControl.IsServerSupported;
   public bool ShowAutoStart => _autoStartService.IsSupported;
@@ -124,40 +155,90 @@ public partial class MainViewModel : ObservableObject
     _hotkeyService.CapturedKeyPressed += OnCapturedKeyPressed;
   }
 
-  public void Initialize()
+  public void Initialize() => _ = InitializeAsync();
+
+  public async Task InitializeAsync()
   {
-    _suppressSideEffects = true;
-    try
-    {
-      AutoStart = _autoStartService.IsSupported && _autoStartService.GetAutoStart();
-    }
-    finally
-    {
-      _suppressSideEffects = false;
-    }
+    bool isServer = _remoteControl.IsServerSupported;
+    bool isAutoStartSupported = _autoStartService.IsSupported;
 
-    ApplyNetSettings();
-    RefreshOutputDevices();
-    LoadLocalSounds();
-
-    if (_hotkeyService.IsSupported)
+    StartupLoadResult data = await Task.Run(() =>
     {
-      _hotkeyService.StartGlobalHook();
-    }
+      bool autoStart = isAutoStartSupported && _autoStartService.GetAutoStart();
+      AppConfig netConfig = _settingsStore.LoadNetSettings();
+      string ipConfig = isServer ? _remoteControl.GetLocalIpAddress() : netConfig.IpAddress;
 
-    if (_remoteControl.IsServerSupported && !_soundImportService.HasLocalDownloader)
+      IReadOnlyList<AudioOutputDevice> devices = isServer ? _audioPlayback.GetOutputDevices() : [];
+      AudioOutputDevice? selectedDevice = null;
+      if (isServer)
+      {
+        string? savedOutput = _settingsStore.LoadOutputDevice();
+        selectedDevice = !string.IsNullOrEmpty(savedOutput)
+          ? devices.FirstOrDefault(d => d.ProductName == savedOutput)
+          : null;
+        selectedDevice ??= _audioPlayback.GetDefaultOutputDevice(devices);
+      }
+
+      (string? stopBinding, List<SoundItem> soundItems) = BuildLocalSoundItems();
+      return new StartupLoadResult(autoStart, netConfig, ipConfig, devices, selectedDevice, stopBinding, soundItems);
+    });
+
+    await MainThread.InvokeOnMainThreadAsync(() =>
     {
-      ErrorOccurred?.Invoke(this, ("Error", "Could not find import tools. Import feature disabled"));
-    }
+      _port = data.NetConfig.Port;
+      _ipConfig = data.IpConfig;
 
-    _updater.CheckForUpdates();
+      _suppressSideEffects = true;
+      try
+      {
+        AutoStart = data.AutoStart;
+
+        if (isServer)
+        {
+          ServerStart = data.NetConfig.ServerStarted;
+          OutputDevices.ReplaceAll(data.Devices);
+          SelectedOutputDevice = data.SelectedDevice;
+          _audioPlayback.SelectedDeviceNumber = data.SelectedDevice?.DeviceNumber ?? -1;
+        }
+      }
+      finally
+      {
+        _suppressSideEffects = false;
+      }
+
+      if (isServer)
+      {
+        OnPropertyChanged(nameof(SelectedOutputDevice));
+      }
+
+      IsBindingStopKey = false;
+      StopBinding = data.StopBinding;
+      SetAllSounds(data.SoundItems);
+
+      if (isServer)
+      {
+        _ = ApplyServerStateAsync(data.NetConfig.ServerStarted, persist: false, skipSettingsReload: true);
+      }
+
+      if (isServer && !_soundImportService.HasLocalDownloader)
+      {
+        ErrorOccurred?.Invoke(this, ("Error", "Could not find import tools. Import feature disabled"));
+      }
+    });
+
+    _ = Task.Run(() => _updater.CheckForUpdates());
   }
 
-  public void ReloadAppData()
+  public void ReloadAppData() => _ = ReloadAppDataAsync();
+
+  public async Task ReloadAppDataAsync()
   {
     _audioPlayback.StopAll();
+    _settingsStore.InvalidateCache();
 
-    if (_remoteControl.IsServerSupported)
+    bool isServer = _remoteControl.IsServerSupported;
+
+    if (isServer)
     {
       _remoteControl.StopServer();
       _suppressSideEffects = true;
@@ -170,31 +251,70 @@ public partial class MainViewModel : ObservableObject
       {
         _suppressSideEffects = false;
       }
-
-      ApplyNetSettings();
-      RefreshOutputDevices();
     }
-    else
+    else if (ClientToggle)
     {
-      if (ClientToggle)
+      _remoteControl.DisconnectClient();
+      _suppressSideEffects = true;
+      try
       {
-        _remoteControl.DisconnectClient();
+        ClientToggle = false;
+      }
+      finally
+      {
+        _suppressSideEffects = false;
+      }
+      RemoteButtonText = "Start Remote";
+    }
+
+    StartupLoadResult data = await Task.Run(() =>
+    {
+      AppConfig netConfig = _settingsStore.LoadNetSettings();
+      string ipConfig = isServer ? _remoteControl.GetLocalIpAddress() : netConfig.IpAddress;
+
+      IReadOnlyList<AudioOutputDevice> devices = isServer ? _audioPlayback.GetOutputDevices() : [];
+      AudioOutputDevice? selectedDevice = null;
+      if (isServer)
+      {
+        string? savedOutput = _settingsStore.LoadOutputDevice();
+        selectedDevice = !string.IsNullOrEmpty(savedOutput)
+          ? devices.FirstOrDefault(d => d.ProductName == savedOutput)
+          : null;
+        selectedDevice ??= _audioPlayback.GetDefaultOutputDevice(devices);
+      }
+
+      (string? stopBinding, List<SoundItem> soundItems) = BuildLocalSoundItems();
+      return new StartupLoadResult(false, netConfig, ipConfig, devices, selectedDevice, stopBinding, soundItems);
+    });
+
+    await MainThread.InvokeOnMainThreadAsync(() =>
+    {
+      _port = data.NetConfig.Port;
+      _ipConfig = data.IpConfig;
+
+      if (isServer)
+      {
         _suppressSideEffects = true;
         try
         {
-          ClientToggle = false;
+          ServerStart = data.NetConfig.ServerStarted;
+          OutputDevices.ReplaceAll(data.Devices);
+          SelectedOutputDevice = data.SelectedDevice;
+          _audioPlayback.SelectedDeviceNumber = data.SelectedDevice?.DeviceNumber ?? -1;
         }
         finally
         {
           _suppressSideEffects = false;
         }
-        RemoteButtonText = "Start Remote";
+
+        OnPropertyChanged(nameof(SelectedOutputDevice));
+        _ = ApplyServerStateAsync(data.NetConfig.ServerStarted, persist: false, skipSettingsReload: true);
       }
 
-      ApplyNetSettings();
-    }
-
-    LoadLocalSounds();
+      IsBindingStopKey = false;
+      StopBinding = data.StopBinding;
+      SetAllSounds(data.SoundItems);
+    });
   }
 
   public void RefreshOutputDevices()
@@ -205,11 +325,7 @@ public partial class MainViewModel : ObservableObject
     _suppressSideEffects = true;
     try
     {
-      OutputDevices.Clear();
-      foreach (AudioOutputDevice device in devices)
-      {
-        OutputDevices.Add(device);
-      }
+      OutputDevices.ReplaceAll(devices);
 
       string? savedOutput = _settingsStore.LoadOutputDevice();
       AudioOutputDevice? matched = !string.IsNullOrEmpty(savedOutput)
@@ -235,62 +351,44 @@ public partial class MainViewModel : ObservableObject
       return;
     }
 
-    Dictionary<string, SoundBindingEntry> bindings = _settingsStore.LoadBindings();
+    (string? stopBinding, List<SoundItem> items) = BuildLocalSoundItems();
     IsBindingStopKey = false;
-    StopBinding = bindings.TryGetValue("stop", out SoundBindingEntry? stopEntry) ? stopEntry.Binding : null;
-
-    Sounds.Clear();
-    foreach (string filePath in _libraryService.GetPlayableSoundFiles())
-    {
-      string key = _settingsStore.NormalizeSoundKey(filePath);
-      bindings.TryGetValue(key, out SoundBindingEntry? entry);
-
-      Sounds.Add(new SoundItem
-      {
-        FilePath = filePath,
-        FileName = Path.GetFileName(filePath),
-        DisplayName = Path.GetFileNameWithoutExtension(filePath),
-        Binding = _hotkeyService.IsSupported ? entry?.Binding : null,
-        Volume = entry?.Volume ?? 100,
-        IsRemote = false
-      });
-    }
+    StopBinding = stopBinding;
+    SetAllSounds(items);
   }
 
   public async Task LoadRemoteSoundsAsync()
   {
     List<string>? files = await _remoteControl.GetRemoteSoundsAsync();
+    List<SoundItem> items = files is { Count: > 0 } ? new List<SoundItem>(files.Count) : [];
+
+    if (files is { Count: > 0 })
+    {
+      foreach (string filePath in files)
+      {
+        string normalized = filePath.Replace('\\', '/');
+        items.Add(new SoundItem
+        {
+          FilePath = filePath,
+          FileName = Path.GetFileName(normalized),
+          DisplayName = Path.GetFileNameWithoutExtension(normalized),
+          IsRemote = true
+        });
+      }
+    }
 
     await MainThread.InvokeOnMainThreadAsync(() =>
     {
       IsBindingStopKey = false;
       StopBinding = null;
-      Sounds.Clear();
-
-      if (files is { Count: > 0 })
-      {
-        foreach (string filePath in files)
-        {
-          string normalized = filePath.Replace('\\', '/');
-          Sounds.Add(new SoundItem
-          {
-            FilePath = filePath,
-            FileName = Path.GetFileName(normalized),
-            DisplayName = Path.GetFileNameWithoutExtension(normalized),
-            IsRemote = true
-          });
-        }
-      }
+      SetAllSounds(items);
     });
   }
 
   public SoundItem AddLocalSound(string sourceFilePath)
   {
     string destinationPath = _libraryService.AddSoundFile(sourceFilePath);
-    SoundItem? existing = Sounds.FirstOrDefault(s =>
-      string.Equals(s.FilePath, destinationPath, StringComparison.OrdinalIgnoreCase));
-
-    if (existing != null)
+    if (_soundsByPath.TryGetValue(destinationPath, out SoundItem? existing))
     {
       return existing;
     }
@@ -302,8 +400,80 @@ public partial class MainViewModel : ObservableObject
       DisplayName = Path.GetFileNameWithoutExtension(destinationPath),
       Volume = 100
     };
-    MainThread.BeginInvokeOnMainThread(() => Sounds.Add(item));
+    MainThread.BeginInvokeOnMainThread(() =>
+    {
+      if (_soundsByPath.ContainsKey(destinationPath))
+      {
+        return;
+      }
+
+      _allSounds.Add(item);
+      if (MatchesSearchFilter(item))
+      {
+        Sounds.Add(item);
+      }
+      UpdateEmptyState();
+      RebuildIndexesAndSyncHook();
+    });
     return item;
+  }
+
+  public async Task<IReadOnlyList<SoundItem>> AddLocalSoundsAsync(IEnumerable<string> sourceFilePaths)
+  {
+    List<string> paths = [.. sourceFilePaths.Where(p => !string.IsNullOrWhiteSpace(p))];
+    if (paths.Count == 0)
+    {
+      return [];
+    }
+
+    List<string> destinationPaths = await Task.Run(() =>
+    {
+      HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+      List<string> copied = new(paths.Count);
+      foreach (string sourcePath in paths)
+      {
+        string dest = _libraryService.AddSoundFile(sourcePath);
+        if (seen.Add(dest))
+        {
+          copied.Add(dest);
+        }
+      }
+      return copied;
+    });
+
+    List<SoundItem> addedItems = new(destinationPaths.Count);
+    await MainThread.InvokeOnMainThreadAsync(() =>
+    {
+      foreach (string destinationPath in destinationPaths)
+      {
+        if (_soundsByPath.ContainsKey(destinationPath))
+        {
+          continue;
+        }
+
+        SoundItem item = new()
+        {
+          FilePath = destinationPath,
+          FileName = Path.GetFileName(destinationPath),
+          DisplayName = Path.GetFileNameWithoutExtension(destinationPath),
+          Volume = 100
+        };
+        _allSounds.Add(item);
+        if (MatchesSearchFilter(item))
+        {
+          Sounds.Add(item);
+        }
+        addedItems.Add(item);
+      }
+
+      if (addedItems.Count > 0)
+      {
+        UpdateEmptyState();
+        RebuildIndexesAndSyncHook();
+      }
+    });
+
+    return addedItems;
   }
 
   public async Task<SoundImportResult> ImportSoundFromUrlAsync(string url)
@@ -312,13 +482,10 @@ public partial class MainViewModel : ObservableObject
     DownloadProgress = 0;
     DownloadStatus = "Initializing...";
 
-    IProgress<SoundImportProgress> progress = new Progress<SoundImportProgress>(p =>
+    IProgress<SoundImportProgress> progress = new MainThreadImportProgress(p =>
     {
-      MainThread.BeginInvokeOnMainThread(() =>
-      {
-        DownloadProgress = p.Progress;
-        DownloadStatus = p.StatusText;
-      });
+      DownloadProgress = p.Progress;
+      DownloadStatus = p.StatusText;
     });
 
     try
@@ -336,7 +503,13 @@ public partial class MainViewModel : ObservableObject
             DisplayName = Path.GetFileNameWithoutExtension(result.FilePath),
             Volume = 100
           };
-          Sounds.Add(item);
+          _allSounds.Add(item);
+          if (MatchesSearchFilter(item))
+          {
+            Sounds.Add(item);
+          }
+          UpdateEmptyState();
+          RebuildIndexesAndSyncHook();
         });
       }
 
@@ -354,7 +527,20 @@ public partial class MainViewModel : ObservableObject
     item.FilePath = newPath;
     item.FileName = Path.GetFileName(newPath);
     item.DisplayName = Path.GetFileNameWithoutExtension(newPath);
+    if (MatchesSearchFilter(item))
+    {
+      if (!Sounds.Contains(item))
+      {
+        Sounds.Add(item);
+      }
+    }
+    else
+    {
+      Sounds.Remove(item);
+    }
+    UpdateEmptyState();
     SaveAllBindings();
+    RebuildIndexesAndSyncHook();
   }
 
   public void SetSoundVolume(SoundItem item, int volume)
@@ -365,7 +551,10 @@ public partial class MainViewModel : ObservableObject
 
   public void RemoveSound(SoundItem item)
   {
+    _allSounds.Remove(item);
     Sounds.Remove(item);
+    UpdateEmptyState();
+    RebuildIndexesAndSyncHook();
 
     if (_remoteControl.IsServerSupported)
     {
@@ -374,6 +563,9 @@ public partial class MainViewModel : ObservableObject
 
     _libraryService.DeleteSoundFile(item.FilePath);
   }
+
+  [RelayCommand]
+  public void ClearSearch() => SearchQuery = string.Empty;
 
   [RelayCommand]
   public Task PlaySoundItemAsync(SoundItem? item)
@@ -409,6 +601,53 @@ public partial class MainViewModel : ObservableObject
   public void BindStopKey() => BeginKeyBinding("stop");
 
   [RelayCommand]
+  public void UnbindSoundKey(SoundItem? item)
+  {
+    if (item == null)
+    {
+      return;
+    }
+
+    if (string.Equals(_pendingBindKey, item.FilePath, StringComparison.OrdinalIgnoreCase))
+    {
+      _pendingBindKey = string.Empty;
+      _hotkeyService.CancelKeyCapture();
+      item.IsBindingKey = false;
+    }
+
+    if (string.IsNullOrEmpty(item.Binding))
+    {
+      RebuildIndexesAndSyncHook();
+      return;
+    }
+
+    item.Binding = null;
+    SaveAllBindings();
+    RebuildIndexesAndSyncHook();
+  }
+
+  [RelayCommand]
+  public void UnbindStopKey()
+  {
+    if (string.Equals(_pendingBindKey, "stop", StringComparison.OrdinalIgnoreCase))
+    {
+      _pendingBindKey = string.Empty;
+      _hotkeyService.CancelKeyCapture();
+      IsBindingStopKey = false;
+    }
+
+    if (string.IsNullOrEmpty(StopBinding))
+    {
+      RebuildIndexesAndSyncHook();
+      return;
+    }
+
+    StopBinding = null;
+    SaveAllBindings();
+    RebuildIndexesAndSyncHook();
+  }
+
+  [RelayCommand]
   public void RequestRename(SoundItem? item)
   {
     if (item != null)
@@ -437,10 +676,12 @@ public partial class MainViewModel : ObservableObject
 
   public void StopPlayback() => _audioPlayback.StopAll();
 
+  public void ReportError(string title, string message) => ErrorOccurred?.Invoke(this, (title, message));
+
   public void BeginKeyBinding(string soundKey)
   {
     IsBindingStopKey = string.Equals(soundKey, "stop", StringComparison.OrdinalIgnoreCase);
-    foreach (SoundItem sound in Sounds)
+    foreach (SoundItem sound in _allSounds)
     {
       sound.IsBindingKey = !IsBindingStopKey &&
         string.Equals(sound.FilePath, soundKey, StringComparison.OrdinalIgnoreCase);
@@ -458,7 +699,7 @@ public partial class MainViewModel : ObservableObject
       entries["stop"] = new SoundBindingEntry { Binding = StopBinding, Volume = 100 };
     }
 
-    foreach (SoundItem sound in Sounds)
+    foreach (SoundItem sound in _allSounds)
     {
       if (sound.Binding != null || sound.Volume != 100)
       {
@@ -544,6 +785,24 @@ public partial class MainViewModel : ObservableObject
   [RelayCommand]
   public void CloseApp()
   {
+    _audioPlayback.StopAll();
+    if (_hotkeyService.IsSupported)
+    {
+      _hotkeyService.CancelKeyCapture();
+      _hotkeyService.StopGlobalHook();
+    }
+
+    if (_remoteControl.IsServerSupported)
+    {
+      _remoteControl.StopServer();
+    }
+
+    if (_remoteControl.IsClientSupported)
+    {
+      _remoteControl.DisconnectClient();
+    }
+
+    _updater.StopUpdater();
     Application.Current?.Quit();
   }
 
@@ -571,6 +830,154 @@ public partial class MainViewModel : ObservableObject
     _ = ApplyServerStateAsync(value, persist: true);
   }
 
+  private (string? StopBinding, List<SoundItem> Items) BuildLocalSoundItems()
+  {
+    Dictionary<string, SoundBindingEntry> bindings = _settingsStore.LoadBindings();
+    string? stopBinding = bindings.TryGetValue("stop", out SoundBindingEntry? stopEntry) ? stopEntry.Binding : null;
+
+    List<string> files = _libraryService.GetPlayableSoundFiles();
+    List<SoundItem> items = new(files.Count);
+    bool hotkeySupported = _hotkeyService.IsSupported;
+
+    foreach (string filePath in files)
+    {
+      string key = _settingsStore.NormalizeSoundKey(filePath);
+      bindings.TryGetValue(key, out SoundBindingEntry? entry);
+
+      items.Add(new SoundItem
+      {
+        FilePath = filePath,
+        FileName = Path.GetFileName(filePath),
+        DisplayName = Path.GetFileNameWithoutExtension(filePath),
+        Binding = hotkeySupported ? entry?.Binding : null,
+        Volume = entry?.Volume ?? 100,
+        IsRemote = false
+      });
+    }
+
+    return (stopBinding, items);
+  }
+
+  partial void OnSearchQueryChanged(string value)
+  {
+    if (_suppressSearchFilter)
+    {
+      return;
+    }
+
+    ApplySoundFilter();
+  }
+
+  private void SetAllSounds(IEnumerable<SoundItem> items)
+  {
+    _allSounds.Clear();
+    _allSounds.AddRange(items);
+
+    _suppressSearchFilter = true;
+    try
+    {
+      SearchQuery = string.Empty;
+    }
+    finally
+    {
+      _suppressSearchFilter = false;
+    }
+
+    Sounds.ReplaceAll(_allSounds);
+    UpdateEmptyState();
+    RebuildIndexesAndSyncHook();
+  }
+
+  private void ApplySoundFilter()
+  {
+    if (!HasSearchQuery)
+    {
+      Sounds.ReplaceAll(_allSounds);
+    }
+    else
+    {
+      string query = SearchQuery.Trim();
+      List<SoundItem> filtered = new(_allSounds.Count);
+      foreach (SoundItem sound in _allSounds)
+      {
+        if (sound.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase))
+        {
+          filtered.Add(sound);
+        }
+      }
+      Sounds.ReplaceAll(filtered);
+    }
+
+    UpdateEmptyState();
+  }
+
+  private bool MatchesSearchFilter(SoundItem item)
+  {
+    if (!HasSearchQuery)
+    {
+      return true;
+    }
+
+    return item.DisplayName.Contains(SearchQuery.Trim(), StringComparison.OrdinalIgnoreCase);
+  }
+
+  private void UpdateEmptyState()
+  {
+    IsSoundsEmpty = Sounds.Count == 0;
+    if (HasSearchQuery && _allSounds.Count > 0)
+    {
+      EmptyStateTitle = "No matching sounds";
+      EmptyStateSubtitle = "Try a different search term or clear the filter.";
+    }
+    else if (IsRemoteConnected)
+    {
+      EmptyStateTitle = "No remote sounds";
+      EmptyStateSubtitle = "No playable sounds were found on the connected PC.";
+    }
+    else
+    {
+      EmptyStateTitle = "No sounds yet";
+      EmptyStateSubtitle = "Tap Add Sound or Import to build your soundboard.";
+    }
+  }
+
+  private void RebuildIndexesAndSyncHook()
+  {
+    Dictionary<string, SoundItem> hotkeyMap = new(StringComparer.Ordinal);
+    Dictionary<string, SoundItem> soundsByPath = new(_allSounds.Count, StringComparer.OrdinalIgnoreCase);
+
+    foreach (SoundItem sound in _allSounds)
+    {
+      if (!string.IsNullOrEmpty(sound.FilePath))
+      {
+        soundsByPath.TryAdd(sound.FilePath, sound);
+      }
+
+      if (!sound.IsRemote && !string.IsNullOrEmpty(sound.Binding))
+      {
+        hotkeyMap.TryAdd(sound.Binding, sound);
+      }
+    }
+
+    _hotkeyMap = hotkeyMap;
+    _soundsByPath = soundsByPath;
+    _activeStopBinding = StopBinding;
+
+    if (!_hotkeyService.IsSupported)
+    {
+      return;
+    }
+
+    if (hotkeyMap.Count > 0 || !string.IsNullOrEmpty(_activeStopBinding))
+    {
+      _hotkeyService.StartGlobalHook();
+    }
+    else
+    {
+      _hotkeyService.StopGlobalHook();
+    }
+  }
+
   private Task PlayLocalSoundAsync(SoundItem item)
   {
     return _audioPlayback.PlayAsync(
@@ -583,9 +990,7 @@ public partial class MainViewModel : ObservableObject
 
   private Task PlayByPathAsync(string filePath)
   {
-    SoundItem? item = Sounds.FirstOrDefault(s =>
-      string.Equals(s.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
-    if (item != null)
+    if (_soundsByPath.TryGetValue(filePath, out SoundItem? item))
     {
       return PlayLocalSoundAsync(item);
     }
@@ -601,13 +1006,15 @@ public partial class MainViewModel : ObservableObject
     bool success = await _remoteControl.SendRemoteCommandAsync(item.FilePath);
     if (!success) return;
 
+    using CancellationTokenSource delayCts = new();
     try
     {
       _stopPressed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
       Task stopTask = _stopPressed.Task;
-      Task timeout = Task.Delay(5000);
+      Task timeout = Task.Delay(5000, delayCts.Token);
       MainThread.BeginInvokeOnMainThread(() => item.IsPlayingRemote = true);
       await Task.WhenAny(stopTask, timeout);
+      await delayCts.CancelAsync();
     }
     finally
     {
@@ -615,30 +1022,14 @@ public partial class MainViewModel : ObservableObject
     }
   }
 
-  private void ApplyNetSettings()
-  {
-    AppConfig config = _settingsStore.LoadNetSettings();
-    _port = config.Port;
-
-    if (_remoteControl.IsServerSupported)
-    {
-      _ipConfig = _remoteControl.GetLocalIpAddress();
-      _suppressSideEffects = true;
-      ServerStart = config.ServerStarted;
-      _suppressSideEffects = false;
-      _ = ApplyServerStateAsync(config.ServerStarted, persist: false);
-    }
-    else
-    {
-      _ipConfig = config.IpAddress;
-    }
-  }
-
-  private async Task ApplyServerStateAsync(bool enabled, bool persist)
+  private async Task ApplyServerStateAsync(bool enabled, bool persist, bool skipSettingsReload = false)
   {
     try
     {
-      RefreshPortFromSettings();
+      if (!skipSettingsReload)
+      {
+        RefreshPortFromSettings();
+      }
 
       if (persist)
       {
@@ -675,7 +1066,7 @@ public partial class MainViewModel : ObservableObject
     if (string.IsNullOrEmpty(_pendingBindKey))
     {
       _hotkeyService.CancelKeyCapture();
-      _hotkeyService.StartGlobalHook();
+      RebuildIndexesAndSyncHook();
       return;
     }
 
@@ -683,7 +1074,6 @@ public partial class MainViewModel : ObservableObject
     _pendingBindKey = string.Empty;
 
     _hotkeyService.CancelKeyCapture();
-    _hotkeyService.StartGlobalHook();
 
     MainThread.BeginInvokeOnMainThread(() =>
     {
@@ -692,33 +1082,52 @@ public partial class MainViewModel : ObservableObject
         IsBindingStopKey = false;
         StopBinding = keyCode;
       }
-      else
+      else if (_soundsByPath.TryGetValue(boundKey, out SoundItem? sound))
       {
-        SoundItem? sound = Sounds.FirstOrDefault(s =>
-          string.Equals(s.FilePath, boundKey, StringComparison.OrdinalIgnoreCase));
-        if (sound != null)
-        {
-          sound.IsBindingKey = false;
-          sound.Binding = keyCode;
-        }
+        sound.IsBindingKey = false;
+        sound.Binding = keyCode;
       }
 
       SaveAllBindings();
+      RebuildIndexesAndSyncHook();
     });
   }
 
   private void OnGlobalKeyPressed(object? sender, string keyCode)
   {
-    if (string.Equals(StopBinding, keyCode, StringComparison.Ordinal))
+    if (string.Equals(_activeStopBinding, keyCode, StringComparison.Ordinal))
     {
-      MainThread.BeginInvokeOnMainThread(StopPlayback);
+      StopPlayback();
       return;
     }
 
-    SoundItem? sound = Sounds.FirstOrDefault(s => string.Equals(s.Binding, keyCode, StringComparison.Ordinal));
-    if (sound != null)
+    if (_hotkeyMap.TryGetValue(keyCode, out SoundItem? sound))
     {
-      MainThread.BeginInvokeOnMainThread(() => _ = PlayLocalSoundAsync(sound));
+      _ = PlayLocalSoundAsync(sound);
+    }
+  }
+
+  private sealed record StartupLoadResult(
+    bool AutoStart,
+    AppConfig NetConfig,
+    string IpConfig,
+    IReadOnlyList<AudioOutputDevice> Devices,
+    AudioOutputDevice? SelectedDevice,
+    string? StopBinding,
+    List<SoundItem> SoundItems);
+
+  private sealed class MainThreadImportProgress(Action<SoundImportProgress> handler) : IProgress<SoundImportProgress>
+  {
+    public void Report(SoundImportProgress value)
+    {
+      if (MainThread.IsMainThread)
+      {
+        handler(value);
+      }
+      else
+      {
+        MainThread.BeginInvokeOnMainThread(() => handler(value));
+      }
     }
   }
 }
