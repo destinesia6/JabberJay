@@ -10,11 +10,10 @@ public partial class RemoteSoundCardView : ContentView
   public static readonly BindableProperty CommandTargetProperty =
     BindableProperty.Create(nameof(CommandTarget), typeof(MainViewModel), typeof(RemoteSoundCardView));
 
-  public static readonly BindableProperty CardWidthProperty =
-    BindableProperty.Create(nameof(CardWidth), typeof(double), typeof(RemoteSoundCardView), 150.0, propertyChanged: OnCardWidthChanged);
-
   private SoundItem? _subscribedItem;
   private bool _lastPlayingState;
+  private bool? _appliedPlayingState;
+  private AppTheme _appliedTheme = AppTheme.Unspecified;
 
   public MainViewModel? CommandTarget
   {
@@ -22,24 +21,9 @@ public partial class RemoteSoundCardView : ContentView
     set => SetValue(CommandTargetProperty, value);
   }
 
-  public double CardWidth
-  {
-    get => (double)GetValue(CardWidthProperty);
-    set => SetValue(CardWidthProperty, value);
-  }
-
-  private static void OnCardWidthChanged(BindableObject bindable, object oldValue, object newValue)
-  {
-    if (bindable is RemoteSoundCardView card && newValue is double width && width > 0)
-    {
-      card.CardShell.WidthRequest = width;
-    }
-  }
-
   public RemoteSoundCardView()
   {
     InitializeComponent();
-    CardShell.WidthRequest = CardWidth;
 
     Loaded += OnCardLoaded;
     Unloaded += OnCardUnloaded;
@@ -63,12 +47,19 @@ public partial class RemoteSoundCardView : ContentView
       Application.Current.RequestedThemeChanged -= OnAppThemeChanged;
     }
 
-    PlayingDot.AnimatePlayingPulse(false);
+    if (PlayingDot.IsVisible || PlayingDot.AnimationIsRunning("PlayingPulse"))
+    {
+      PlayingDot.StopPlayingPulseImmediate();
+    }
+
+    CardShell.AbortAnimation("ScaleTo");
+    PlayBadge.AbortAnimation("ColorTo");
+    PlayBadge.AbortAnimation("ScaleTo");
   }
 
   private void OnAppThemeChanged(object? sender, AppThemeChangedEventArgs e)
   {
-    ApplyPlayingVisuals(_lastPlayingState, animate: false);
+    ApplyPlayingVisuals(_lastPlayingState, animate: false, force: true);
   }
 
   protected override void OnBindingContextChanged()
@@ -77,6 +68,11 @@ public partial class RemoteSoundCardView : ContentView
     {
       _subscribedItem.PropertyChanged -= OnSoundItemPropertyChanged;
       _subscribedItem = null;
+    }
+
+    if (Math.Abs(CardShell.Scale - 1.0) > 0.0001)
+    {
+      CardShell.Scale = 1.0;
     }
 
     base.OnBindingContextChanged();
@@ -96,10 +92,16 @@ public partial class RemoteSoundCardView : ContentView
 
   private void OnSoundItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
   {
+    if (!MainThread.IsMainThread)
+    {
+      MainThread.BeginInvokeOnMainThread(() => OnSoundItemPropertyChanged(sender, e));
+      return;
+    }
+
     if (_subscribedItem != null &&
         e.PropertyName is nameof(SoundItem.IsPlaying) or nameof(SoundItem.IsPlayingRemote))
     {
-      UpdatePlayingState(_subscribedItem, animate: true);
+      UpdatePlayingState(_subscribedItem, animate: IsLoaded && Handler != null);
     }
   }
 
@@ -120,11 +122,23 @@ public partial class RemoteSoundCardView : ContentView
     ApplyPlayingVisuals(isPlaying, animate);
   }
 
-  private void ApplyPlayingVisuals(bool isPlaying, bool animate)
+  private void ApplyPlayingVisuals(bool isPlaying, bool animate, bool force = false)
   {
-    PlayingDot.AnimatePlayingPulse(isPlaying);
+    AppTheme currentTheme = Application.Current?.RequestedTheme ?? AppTheme.Unspecified;
+    if (!force && !animate && _appliedPlayingState == isPlaying && _appliedTheme == currentTheme)
+    {
+      return;
+    }
 
-    bool isLight = Application.Current?.RequestedTheme == AppTheme.Light;
+    _appliedPlayingState = isPlaying;
+    _appliedTheme = currentTheme;
+
+    if (isPlaying || PlayingDot.IsVisible || PlayingDot.AnimationIsRunning("PlayingPulse"))
+    {
+      PlayingDot.AnimatePlayingPulse(isPlaying);
+    }
+
+    bool isLight = currentTheme == AppTheme.Light;
     if (isPlaying)
     {
       Brush? accentBrush = GetResourceBrush("AccentStrokeBrush");

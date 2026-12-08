@@ -33,12 +33,14 @@ public class PointerHoverBehavior : Behavior<View>
 
   private readonly List<TapGestureRecognizer> _subscribedTaps = [];
   private View? _attachedView;
-  private PointerGestureRecognizer? _gestureRecognizer;
   private INotifyCollectionChanged? _gestureCollection;
+#if !ANDROID
+  private PointerGestureRecognizer? _gestureRecognizer;
   private bool _isPointerOver;
   private bool _isPressed;
   private Point? _pressOrigin;
   private long _lastPointerReleaseTicks;
+#endif
 
   public Color? NormalColor
   {
@@ -96,6 +98,23 @@ public class PointerHoverBehavior : Behavior<View>
 
   private VisualElement? TargetElement => ScaleTarget ?? _attachedView;
 
+  private static bool IsViewLive(VisualElement? view) =>
+    view is { Handler: not null, Window: not null, IsVisible: true };
+
+#if !ANDROID
+  private static Point? TryGetPosition(PointerEventArgs e, View view)
+  {
+    try
+    {
+      return e.GetPosition(view);
+    }
+    catch
+    {
+      return null;
+    }
+  }
+#endif
+
   private static void OnNormalColorChanged(BindableObject bindable, object oldValue, object newValue)
   {
     if (bindable is PointerHoverBehavior behavior && behavior._attachedView != null && newValue is Color color)
@@ -108,12 +127,14 @@ public class PointerHoverBehavior : Behavior<View>
   {
     base.OnAttachedTo(bindable);
     _attachedView = bindable;
+    bindable.Unloaded += OnAttachedViewUnloaded;
 
     if (NormalColor != null)
     {
       bindable.BackgroundColor = NormalColor;
     }
 
+#if !ANDROID
     _gestureRecognizer = new PointerGestureRecognizer();
     _gestureRecognizer.PointerEntered += OnPointerEntered;
     _gestureRecognizer.PointerExited += OnPointerExited;
@@ -121,6 +142,7 @@ public class PointerHoverBehavior : Behavior<View>
     _gestureRecognizer.PointerPressed += OnPointerPressed;
     _gestureRecognizer.PointerReleased += OnPointerReleased;
     bindable.GestureRecognizers.Add(_gestureRecognizer);
+#endif
 
     SyncTapRecognizers(bindable);
     if (bindable.GestureRecognizers is INotifyCollectionChanged ncc)
@@ -130,11 +152,37 @@ public class PointerHoverBehavior : Behavior<View>
     }
   }
 
-  protected override void OnDetachingFrom(View bindable)
+  private void OnAttachedViewUnloaded(object? sender, EventArgs e)
   {
+#if !ANDROID
     _isPointerOver = false;
     _isPressed = false;
     _pressOrigin = null;
+#endif
+
+    if (_attachedView != null)
+    {
+      _attachedView.AbortAnimation("ColorTo");
+    }
+
+    if (TargetElement is VisualElement target)
+    {
+      target.AbortAnimation("ScaleTo");
+      if (Math.Abs(target.Scale - 1.0) > 0.0001)
+      {
+        target.Scale = 1.0;
+      }
+    }
+  }
+
+  protected override void OnDetachingFrom(View bindable)
+  {
+    bindable.Unloaded -= OnAttachedViewUnloaded;
+#if !ANDROID
+    _isPointerOver = false;
+    _isPressed = false;
+    _pressOrigin = null;
+#endif
 
     if (_gestureCollection != null)
     {
@@ -149,9 +197,13 @@ public class PointerHoverBehavior : Behavior<View>
     if (target != null)
     {
       target.AbortAnimation("ScaleTo");
-      target.Scale = 1.0;
+      if (Math.Abs(target.Scale - 1.0) > 0.0001)
+      {
+        target.Scale = 1.0;
+      }
     }
 
+#if !ANDROID
     if (_gestureRecognizer != null)
     {
       _gestureRecognizer.PointerEntered -= OnPointerEntered;
@@ -162,6 +214,7 @@ public class PointerHoverBehavior : Behavior<View>
       bindable.GestureRecognizers.Remove(_gestureRecognizer);
       _gestureRecognizer = null;
     }
+#endif
 
     _attachedView = null;
     base.OnDetachingFrom(bindable);
@@ -229,34 +282,41 @@ public class PointerHoverBehavior : Behavior<View>
 
   private void OnTapTriggered(object? sender, TappedEventArgs e)
   {
-    if (_attachedView == null)
+    if (_attachedView == null || !IsViewLive(_attachedView))
     {
       return;
     }
 
+#if !ANDROID
     if (Environment.TickCount64 - _lastPointerReleaseTicks < 120)
     {
       return;
     }
 
+    bool isPointerOver = _isPointerOver;
+#else
+    const bool isPointerOver = false;
+#endif
+
     HapticsHelper.Trigger(HapticStyle, _attachedView);
 
-    Color? restColor = _isPointerOver ? (HoverColor ?? NormalColor) : NormalColor;
+    Color? restColor = isPointerOver ? (HoverColor ?? NormalColor) : NormalColor;
     if (PressColor != null && restColor != null)
     {
       _attachedView.AnimateBackgroundColorPulse(PressColor, restColor, 90, 210);
     }
 
-    if (EnableScaleEffect && TargetElement is VisualElement target)
+    if (EnableScaleEffect && TargetElement is VisualElement target && IsViewLive(target))
     {
-      double restScale = _isPointerOver ? HoverScale : 1.0;
+      double restScale = isPointerOver ? HoverScale : 1.0;
       target.AnimateResponsiveTap(PressScale, restScale);
     }
   }
 
+#if !ANDROID
   private void OnPointerEntered(object? sender, PointerEventArgs e)
   {
-    if (_attachedView == null) return;
+    if (_attachedView == null || !IsViewLive(_attachedView)) return;
 
     _isPointerOver = true;
 
@@ -265,57 +325,57 @@ public class PointerHoverBehavior : Behavior<View>
       _attachedView.AnimateBackgroundColorTo(HoverColor, AnimationSpeed, Easing.CubicOut);
     }
 
-    if (EnableScaleEffect && Math.Abs(HoverScale - 1.0) > 0.001)
+    if (EnableScaleEffect && Math.Abs(HoverScale - 1.0) > 0.001 && TargetElement is VisualElement target && IsViewLive(target))
     {
-      TargetElement?.AnimateScaleTo(HoverScale, 120, Easing.CubicOut);
+      target.AnimateScaleTo(HoverScale, 120, Easing.CubicOut);
     }
   }
 
   private void OnPointerExited(object? sender, PointerEventArgs e)
   {
-    if (_attachedView == null) return;
-
     _isPointerOver = false;
     _isPressed = false;
     _pressOrigin = null;
+
+    if (_attachedView == null || !IsViewLive(_attachedView)) return;
 
     if (NormalColor != null)
     {
       _attachedView.AnimateBackgroundColorTo(NormalColor, AnimationSpeed, Easing.CubicOut);
     }
 
-    if (EnableScaleEffect)
+    if (EnableScaleEffect && TargetElement is VisualElement target && IsViewLive(target))
     {
-      TargetElement?.AnimateScaleTo(1.0, 180, Easing.CubicOut);
+      target.AnimateScaleTo(1.0, 180, Easing.CubicOut);
     }
   }
 
   private void OnPointerPressed(object? sender, PointerEventArgs e)
   {
-    if (_attachedView == null) return;
+    if (_attachedView == null || !IsViewLive(_attachedView)) return;
 
     _isPressed = true;
-    _pressOrigin = e.GetPosition(_attachedView);
+    _pressOrigin = TryGetPosition(e, _attachedView);
 
     if (PressColor != null)
     {
       _attachedView.AnimateBackgroundColorTo(PressColor, 90, Easing.CubicOut);
     }
 
-    if (EnableScaleEffect)
+    if (EnableScaleEffect && TargetElement is VisualElement target && IsViewLive(target))
     {
-      TargetElement?.AnimateScaleTo(PressScale, 110, Easing.CubicOut);
+      target.AnimateScaleTo(PressScale, 110, Easing.CubicOut);
     }
   }
 
   private void OnPointerMoved(object? sender, PointerEventArgs e)
   {
-    if (_attachedView == null || !_isPressed || _pressOrigin is not Point origin)
+    if (_attachedView == null || !_isPressed || !IsViewLive(_attachedView) || _pressOrigin is not Point origin)
     {
       return;
     }
 
-    Point? current = e.GetPosition(_attachedView);
+    Point? current = TryGetPosition(e, _attachedView);
     if (current is null)
     {
       return;
@@ -332,21 +392,21 @@ public class PointerHoverBehavior : Behavior<View>
         _attachedView.AnimateBackgroundColorTo(targetColor, 180, Easing.CubicOut);
       }
 
-      if (EnableScaleEffect)
+      if (EnableScaleEffect && TargetElement is VisualElement target && IsViewLive(target))
       {
         double restScale = _isPointerOver ? HoverScale : 1.0;
-        TargetElement?.AnimateScaleTo(restScale, 180, Easing.CubicOut);
+        target.AnimateScaleTo(restScale, 180, Easing.CubicOut);
       }
     }
   }
 
   private void OnPointerReleased(object? sender, PointerEventArgs e)
   {
-    if (_attachedView == null) return;
-
     bool wasPressed = _isPressed;
     _isPressed = false;
     _pressOrigin = null;
+
+    if (_attachedView == null || !IsViewLive(_attachedView)) return;
 
     if (wasPressed)
     {
@@ -360,7 +420,7 @@ public class PointerHoverBehavior : Behavior<View>
       _attachedView.AnimateBackgroundColorTo(targetColor, 210, Easing.CubicOut);
     }
 
-    if (EnableScaleEffect && TargetElement is VisualElement target)
+    if (EnableScaleEffect && TargetElement is VisualElement target && IsViewLive(target))
     {
       double restScale = _isPointerOver ? HoverScale : 1.0;
       if (wasPressed && target.Scale > PressScale + 0.012)
@@ -373,4 +433,5 @@ public class PointerHoverBehavior : Behavior<View>
       }
     }
   }
+#endif
 }

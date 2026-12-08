@@ -24,10 +24,14 @@ public class KeyboardListenerWinUI : IKeyboardListener
         _appWindow = AppWindow.GetFromWindowId(Win32Interop.GetWindowIdFromWindow(mauiWinUIWindow.WindowHandle));
         if (_appWindow != null)
         {
-          _keyboardSource = InputKeyboardSource.GetForIsland(mauiWinUIWindow.Content.XamlRoot.ContentIsland);
-          if (_keyboardSource != null)
+          Microsoft.UI.Content.ContentIsland? contentIsland = mauiWinUIWindow.Content?.XamlRoot?.ContentIsland;
+          if (contentIsland != null)
           {
-            _keyboardSource.KeyDown += KeyboardSource_KeyDown;
+            _keyboardSource = InputKeyboardSource.GetForIsland(contentIsland);
+            if (_keyboardSource != null)
+            {
+              _keyboardSource.KeyDown += KeyboardSource_KeyDown;
+            }
           }
         }
       }

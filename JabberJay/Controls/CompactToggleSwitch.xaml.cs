@@ -55,6 +55,9 @@ public partial class CompactToggleSwitch : ContentView
   private void OnControlUnloaded(object? sender, EventArgs e)
   {
     _isLoaded = false;
+    Thumb.AbortAnimation(ThumbAnimationName);
+    TrackBorder.AbortAnimation("ColorTo");
+    TrackBorder.AbortAnimation("ScaleTo");
     if (Application.Current != null)
     {
       Application.Current.RequestedThemeChanged -= OnAppThemeChanged;

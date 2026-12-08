@@ -28,9 +28,15 @@ public partial class MainPage : ContentPage
 
   private CancellationTokenSource? _toastCts;
   private bool _isSettingsOpen;
+  private double _lastBoardWidth = -1;
+  private bool _gridColumnsDispatchQueued;
+  private bool _hasAppliedInitialGridColumns;
 
 #if WINDOWS
   private TaskbarIcon? _trayPopup;
+  private AppCastItem? _pendingUpdateItem;
+  private IDispatcherTimer? _gridResizeTimer;
+  private int _pendingGridColumns;
 #endif
 
   public MainViewModel ViewModel => _viewModel;
@@ -60,6 +66,7 @@ public partial class MainPage : ContentPage
 #if WINDOWS
     AddTrayIcon();
     AppClosingHandler.PageHide += OnPageHidden;
+    AppClosingHandler.WindowShown += OnWindowShown;
 #endif
 
     _ = InitializePageAsync();
@@ -91,7 +98,15 @@ public partial class MainPage : ContentPage
 
     if (targetColor != null)
     {
-      StopBindBorder.AnimateBackgroundColorTo(targetColor, 140);
+      if (StopBindBorder.IsLoaded && StopBindBorder.Handler != null)
+      {
+        StopBindBorder.AnimateBackgroundColorTo(targetColor, 140);
+      }
+      else
+      {
+        StopBindBorder.AbortAnimation("ColorTo");
+        StopBindBorder.BackgroundColor = targetColor;
+      }
     }
   }
 
@@ -101,7 +116,7 @@ public partial class MainPage : ContentPage
     {
       await _viewModel.InitializeAsync();
       UpdateStopBindVisualState();
-      UpdateResponsiveCardWidth(SoundScrollView.Width);
+      ScheduleGridColumnsUpdate(SoundBoardContainer.Width);
       if (_viewModel.ShowServerControls && !_viewModel.HasLocalDownloader)
       {
         ImportSound.IsEnabled = false;
@@ -117,7 +132,7 @@ public partial class MainPage : ContentPage
   protected override void OnAppearing()
   {
     base.OnAppearing();
-    UpdateResponsiveCardWidth(SoundScrollView.Width);
+    ScheduleGridColumnsUpdate(SoundBoardContainer.Width);
 #if WINDOWS
     ShowTrayIcon(null, null);
 #endif
@@ -125,34 +140,102 @@ public partial class MainPage : ContentPage
 
   private void OnSoundBoardSizeChanged(object? sender, EventArgs e)
   {
-    UpdateResponsiveCardWidth(SoundScrollView.Width);
+    ScheduleGridColumnsUpdate(SoundBoardContainer.Width);
   }
 
-  private void UpdateResponsiveCardWidth(double containerWidth)
+  private static int CalculateGridColumns(double containerWidth)
   {
-    if (containerWidth <= 0 || double.IsNaN(containerWidth))
+#if ANDROID
+    double available = containerWidth - 8.0;
+    return Math.Clamp((int)Math.Floor(available / 134.0), 3, 8);
+#else
+    double available = containerWidth - 20.0;
+    int minCols = available < 480 ? 1 : 2;
+    return Math.Clamp((int)Math.Floor(available / 248.0), minCols, 10);
+#endif
+  }
+
+  private void ScheduleGridColumnsUpdate(double containerWidth)
+  {
+#if WINDOWS
+    if (!AppClosingHandler.IsWindowVisible)
+    {
+      return;
+    }
+#endif
+
+    if (containerWidth <= 0 || double.IsNaN(containerWidth) || double.IsInfinity(containerWidth))
     {
       return;
     }
 
-#if ANDROID
-    const double horizontalPadding = 12.0;
-    const double cardHorizontalMargin = 8.0;
-    double available = containerWidth - horizontalPadding;
-    int columns = Math.Clamp((int)Math.Floor(available / 134.0), 3, 8);
-    double computed = Math.Max(92.0, Math.Floor((available - 2.0) / columns) - cardHorizontalMargin);
-#else
-    const double horizontalPadding = 24.0;
-    const double cardHorizontalMargin = 12.0;
-    double available = containerWidth - horizontalPadding;
-    int minCols = available < 480 ? 1 : 2;
-    int columns = Math.Clamp((int)Math.Floor(available / 248.0), minCols, 10);
-    double computed = Math.Max(200.0, Math.Floor((available - 2.0) / columns) - cardHorizontalMargin);
+    int columns = CalculateGridColumns(containerWidth);
+    if (columns == _viewModel.GridColumns)
+    {
+#if WINDOWS
+      _gridResizeTimer?.Stop();
+#endif
+      _hasAppliedInitialGridColumns = true;
+      return;
+    }
+
+    if (!_hasAppliedInitialGridColumns || DeviceInfo.Platform == DevicePlatform.Android)
+    {
+      _lastBoardWidth = containerWidth;
+      if (_gridColumnsDispatchQueued)
+      {
+        return;
+      }
+
+      _gridColumnsDispatchQueued = true;
+      Dispatcher.Dispatch(() =>
+      {
+        _gridColumnsDispatchQueued = false;
+        _hasAppliedInitialGridColumns = true;
+        ApplyGridColumns(_lastBoardWidth);
+      });
+      return;
+    }
+
+#if WINDOWS
+    _pendingGridColumns = columns;
+    if (_gridResizeTimer == null)
+    {
+      _gridResizeTimer = Dispatcher.CreateTimer();
+      _gridResizeTimer.Interval = TimeSpan.FromMilliseconds(90);
+      _gridResizeTimer.IsRepeating = false;
+      _gridResizeTimer.Tick += (_, _) =>
+      {
+        if (AppClosingHandler.IsWindowVisible && _viewModel.GridColumns != _pendingGridColumns)
+        {
+          _viewModel.GridColumns = _pendingGridColumns;
+        }
+      };
+    }
+
+    _gridResizeTimer.Stop();
+    _gridResizeTimer.Start();
+#endif
+  }
+
+  private void ApplyGridColumns(double containerWidth)
+  {
+#if WINDOWS
+    if (!AppClosingHandler.IsWindowVisible)
+    {
+      return;
+    }
 #endif
 
-    if (Math.Abs(_viewModel.CardWidth - computed) >= 0.5)
+    if (containerWidth <= 0 || double.IsNaN(containerWidth) || double.IsInfinity(containerWidth))
     {
-      _viewModel.CardWidth = computed;
+      return;
+    }
+
+    int columns = CalculateGridColumns(containerWidth);
+    if (_viewModel.GridColumns != columns)
+    {
+      _viewModel.GridColumns = columns;
     }
   }
 
@@ -209,6 +292,12 @@ public partial class MainPage : ContentPage
 
   private void ShowToast(string message, bool isError = false)
   {
+    if (!MainThread.IsMainThread)
+    {
+      MainThread.BeginInvokeOnMainThread(() => ShowToast(message, isError));
+      return;
+    }
+
     _toastCts?.Cancel();
     _toastCts?.Dispose();
 
@@ -246,14 +335,51 @@ public partial class MainPage : ContentPage
 
   private void OnUpdateAvailable(object? sender, AppCastItem latestVersion)
   {
-    _ = HandleUpdateAvailableAsync(latestVersion);
+    MainThread.BeginInvokeOnMainThread(() => _ = HandleUpdateAvailableAsync(latestVersion));
   }
+
+#if WINDOWS
+  private void OnWindowShown(object? sender, EventArgs e)
+  {
+    Dispatcher.Dispatch(() => ScheduleGridColumnsUpdate(SoundBoardContainer.Width));
+
+    if (_pendingUpdateItem is not AppCastItem pending)
+    {
+      return;
+    }
+
+    _pendingUpdateItem = null;
+    _ = ShowPendingUpdateAfterDelayAsync(pending);
+  }
+
+  private async Task ShowPendingUpdateAfterDelayAsync(AppCastItem pending)
+  {
+    await Task.Delay(250);
+    await MainThread.InvokeOnMainThreadAsync(async () =>
+    {
+      if (AppClosingHandler.IsWindowVisible && IsLoaded && Handler != null)
+      {
+        await HandleUpdateAvailableAsync(pending);
+      }
+      else
+      {
+        _pendingUpdateItem ??= pending;
+      }
+    });
+  }
+#endif
 
   private async Task HandleUpdateAvailableAsync(AppCastItem latestVersion)
   {
     try
     {
 #if WINDOWS
+      if (!IsLoaded || Handler == null || !AppClosingHandler.IsWindowVisible)
+      {
+        _pendingUpdateItem = latestVersion;
+        return;
+      }
+
       if (await _dialogService.ShowConfirmAsync(
             "Update Available",
             $"An update to version {latestVersion.Version} is available. Do you want to download it?"))
@@ -261,6 +387,11 @@ public partial class MainPage : ContentPage
         _viewModel.DownloadUpdate(latestVersion);
       }
 #else
+      if (!IsLoaded || Handler == null)
+      {
+        return;
+      }
+
       if (await _dialogService.ShowConfirmAsync(
             "Update Available",
             $"An update to version {latestVersion.Version} is available on the JabberJay github",

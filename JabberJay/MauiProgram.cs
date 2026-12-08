@@ -69,6 +69,15 @@ public static class MauiProgram
         handler.PlatformView.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
       }
     });
+
+    Microsoft.Maui.Controls.Handlers.Items.CollectionViewHandler.Mapper.AppendToMapping("FastWinUICollectionView", (handler, view) =>
+    {
+      if (handler.PlatformView is Microsoft.UI.Xaml.Controls.ListViewBase listViewBase)
+      {
+        listViewBase.ItemContainerTransitions?.Clear();
+        listViewBase.ShowsScrollingPlaceholders = false;
+      }
+    });
 #elif ANDROID
     Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("GlassEntry", (handler, view) =>
     {
@@ -76,6 +85,27 @@ public static class MauiProgram
       {
         handler.PlatformView.Background = null;
         handler.PlatformView.SetPadding(handler.PlatformView.PaddingLeft, 0, handler.PlatformView.PaddingRight, 0);
+      }
+    });
+
+    Microsoft.Maui.Controls.Handlers.Items.CollectionViewHandler.Mapper.AppendToMapping("FastAndroidRecyclerView", (handler, view) =>
+    {
+      if (handler.PlatformView is AndroidX.RecyclerView.Widget.RecyclerView recyclerView)
+      {
+        recyclerView.HasFixedSize = true;
+        recyclerView.SetItemViewCacheSize(24);
+        recyclerView.SetItemAnimator(null);
+
+        AndroidX.RecyclerView.Widget.RecyclerView.RecycledViewPool pool = recyclerView.GetRecycledViewPool();
+        for (int viewType = 0; viewType <= 5; viewType++)
+        {
+          pool.SetMaxRecycledViews(viewType, 30);
+        }
+
+        for (int viewType = 40; viewType <= 50; viewType++)
+        {
+          pool.SetMaxRecycledViews(viewType, 30);
+        }
       }
     });
 #endif

@@ -16,14 +16,12 @@
         <DataTemplate x:Key="LocalSoundTemplate" x:DataType="models:SoundItem">
             <controls:SoundCardView
                 x:DataType="views:MainPage"
-                CommandTarget="{Binding ViewModel, Source={x:Reference MainPageRoot}, Mode=OneTime}"
-                CardWidth="{Binding ViewModel.CardWidth, Source={x:Reference MainPageRoot}}" />
+                CommandTarget="{Binding ViewModel, Source={x:Reference MainPageRoot}, Mode=OneTime}" />
         </DataTemplate>
         <DataTemplate x:Key="RemoteSoundTemplate" x:DataType="models:SoundItem">
             <controls:RemoteSoundCardView
                 x:DataType="views:MainPage"
-                CommandTarget="{Binding ViewModel, Source={x:Reference MainPageRoot}, Mode=OneTime}"
-                CardWidth="{Binding ViewModel.CardWidth, Source={x:Reference MainPageRoot}}" />
+                CommandTarget="{Binding ViewModel, Source={x:Reference MainPageRoot}, Mode=OneTime}" />
         </DataTemplate>
         <controls:SoundCardTemplateSelector
             x:Key="SoundCardTemplateSelector"
@@ -277,19 +275,28 @@
             </Border>
         </VerticalStackLayout>
 
-        <!-- Layer 1: Scrollable Soundboard Grid + Empty State + Floating Toast -->
-        <Grid Grid.Row="1">
-            <ScrollView x:Name="SoundScrollView"
-                        SizeChanged="OnSoundBoardSizeChanged">
-                <FlexLayout x:Name="SoundButtonPanel"
-                            BindableLayout.ItemsSource="{Binding Sounds}"
-                            BindableLayout.ItemTemplateSelector="{StaticResource SoundCardTemplateSelector}"
-                            Wrap="Wrap"
-                            JustifyContent="Start"
-                            AlignItems="Start"
-                            AlignContent="Start"
-                            Padding="{OnPlatform WinUI='12,14,12,18', Android='6,10,6,14', Default='12,14,12,18'}" />
-            </ScrollView>
+        <!-- Layer 1: Virtualized Soundboard Grid + Empty State + Floating Toast -->
+        <Grid x:Name="SoundBoardContainer"
+              Grid.Row="1"
+              SizeChanged="OnSoundBoardSizeChanged">
+            <CollectionView x:Name="SoundButtonPanel"
+                            ItemsSource="{Binding Sounds}"
+                            ItemTemplate="{StaticResource SoundCardTemplateSelector}"
+                            SelectionMode="None"
+                            Margin="{OnPlatform WinUI='10,12,10,0', Android='4,8,4,0', Default='10,12,10,0'}"
+                            HorizontalOptions="Fill"
+                            VerticalOptions="Fill">
+                <CollectionView.ItemsLayout>
+                    <GridItemsLayout x:Name="SoundGridLayout"
+                                     Orientation="Vertical"
+                                     Span="{Binding GridColumns}"
+                                     HorizontalItemSpacing="0"
+                                     VerticalItemSpacing="0" />
+                </CollectionView.ItemsLayout>
+                <CollectionView.Footer>
+                    <BoxView HeightRequest="14" Color="Transparent" />
+                </CollectionView.Footer>
+            </CollectionView>
 
             <!-- Clean Matte Empty State -->
             <Border IsVisible="{Binding IsSoundsEmpty}"
@@ -519,9 +526,10 @@
                     <ScrollView Grid.Column="1"
                                 Orientation="Horizontal"
                                 HorizontalScrollBarVisibility="Never"
-                                HorizontalOptions="End"
+                                VerticalScrollBarVisibility="Never"
+                                HorizontalOptions="Fill"
                                 VerticalOptions="Center">
-                        <HorizontalStackLayout Spacing="8" VerticalOptions="Center">
+                        <HorizontalStackLayout Spacing="8" HorizontalOptions="End" VerticalOptions="Center">
                             <Border x:Name="OutputPickerContainer"
                                     IsVisible="{Binding ShowOutputPicker, Mode=OneTime}"
                                     Padding="10,2"
@@ -632,7 +640,7 @@
                 Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}"
                 StrokeShape="RoundRectangle 14"
                 BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceDrawerLight}, Dark={StaticResource SurfaceDrawerDark}}">
-            <ScrollView>
+            <ScrollView HorizontalScrollBarVisibility="Never">
                 <VerticalStackLayout Padding="22,20" Spacing="14">
                     <Grid ColumnDefinitions="*, Auto">
                         <Label Grid.Column="0"

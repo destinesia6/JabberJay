@@ -35,9 +35,15 @@ public class GlobalKeyboardListener : IDisposable
   {
     if (!_disposed && nCode >= 0 && wParam == (IntPtr)WM_KEYDOWN)
     {
-      int vkCode = Marshal.ReadInt32(lParam);
-      VirtualKey key = (VirtualKey)vkCode;
-      _keyPressHandler(key);
+      try
+      {
+        int vkCode = Marshal.ReadInt32(lParam);
+        VirtualKey key = (VirtualKey)vkCode;
+        _keyPressHandler(key);
+      }
+      catch
+      {
+      }
     }
     return CallNextHookEx(_hookID, nCode, wParam, lParam);
   }

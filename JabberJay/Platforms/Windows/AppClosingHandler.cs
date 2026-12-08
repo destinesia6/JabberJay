@@ -14,6 +14,8 @@ public static class AppClosingHandler
   private static AppWindow? _appWindow;
   private static bool _isClosingPrevented;
   public static event EventHandler? PageHide;
+  public static event EventHandler? WindowShown;
+  public static bool IsWindowVisible => _appWindow?.IsVisible ?? false;
 #if WINDOWS
   private static IntPtr _hwnd;
   
@@ -62,6 +64,8 @@ public static class AppClosingHandler
       SetForegroundWindow(_hwnd);
     }
 #endif
+
+    WindowShown?.Invoke(null, EventArgs.Empty);
   }
 
   public static void OnAppWindowClosing(object? sender, AppWindowClosingEventArgs args)

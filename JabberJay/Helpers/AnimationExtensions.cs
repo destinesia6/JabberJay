@@ -13,6 +13,35 @@ public static class AnimationExtensions
   private const string ToastAnimationName = "ToastToggle";
   private const string RemoveAnimationName = "CardRemove";
 
+  private static bool CanAnimate(VisualElement? element) =>
+    element is { Handler: not null, Window: not null };
+
+  private static void SafeAbortAnimation(VisualElement? element, string name)
+  {
+    if (element == null)
+    {
+      return;
+    }
+
+    try
+    {
+      element.AbortAnimation(name);
+    }
+    catch
+    {
+    }
+  }
+
+  private static Color LerpColor(Color from, Color to, double t)
+  {
+    float f = (float)Math.Clamp(t, 0.0, 1.0);
+    float r = Math.Clamp(from.Red + (to.Red - from.Red) * f, 0f, 1f);
+    float g = Math.Clamp(from.Green + (to.Green - from.Green) * f, 0f, 1f);
+    float b = Math.Clamp(from.Blue + (to.Blue - from.Blue) * f, 0f, 1f);
+    float a = Math.Clamp(from.Alpha + (to.Alpha - from.Alpha) * f, 0f, 1f);
+    return Color.FromRgba(r, g, b, a);
+  }
+
   public static void SetupPointerEffects(View element, Color originalColor, Color? hoverColor = null, Color? pressColor = null, uint animationSpeed = 120)
   {
     element.BackgroundColor = originalColor;
@@ -31,7 +60,7 @@ public static class AnimationExtensions
       {
         gestureRecognizer.PointerPressed += (_, _) =>
         {
-          element.AbortAnimation(ColorAnimationName);
+          SafeAbortAnimation(element, ColorAnimationName);
           element.BackgroundColor = pressColor;
         };
 
@@ -44,7 +73,7 @@ public static class AnimationExtensions
 
   internal static void AnimateBackgroundColorTo(this VisualElement element, Color color, uint length = 140, Easing? easing = null)
   {
-    element.AbortAnimation(ColorAnimationName);
+    SafeAbortAnimation(element, ColorAnimationName);
 
     Color fromColor = element.BackgroundColor ?? Colors.Transparent;
     if (fromColor.Equals(color))
@@ -52,88 +81,44 @@ public static class AnimationExtensions
       return;
     }
 
-    if (length == 0)
+    if (length == 0 || !CanAnimate(element))
     {
       element.BackgroundColor = color;
       return;
     }
 
-    float r0 = fromColor.Red;
-    float g0 = fromColor.Green;
-    float b0 = fromColor.Blue;
-    float a0 = fromColor.Alpha;
-
-    float dr = color.Red - r0;
-    float dg = color.Green - g0;
-    float db = color.Blue - b0;
-    float da = color.Alpha - a0;
-
-    new Animation(t =>
-    {
-      float f = (float)t;
-      element.BackgroundColor = Color.FromRgba(
-        r0 + dr * f,
-        g0 + dg * f,
-        b0 + db * f,
-        a0 + da * f);
-    }).Commit(element, ColorAnimationName, length: length, easing: easing ?? Easing.CubicOut);
+    new Animation(t => element.BackgroundColor = LerpColor(fromColor, color, t))
+      .Commit(element, ColorAnimationName, length: length, easing: easing ?? Easing.CubicOut);
   }
 
   internal static void AnimateBackgroundColorPulse(this VisualElement element, Color pulseColor, Color restColor, uint downLength = 90, uint upLength = 210)
   {
-    element.AbortAnimation(ColorAnimationName);
+    SafeAbortAnimation(element, ColorAnimationName);
+
+    if (!CanAnimate(element))
+    {
+      element.BackgroundColor = restColor;
+      return;
+    }
 
     Color fromColor = element.BackgroundColor ?? Colors.Transparent;
-    float r0 = fromColor.Red;
-    float g0 = fromColor.Green;
-    float b0 = fromColor.Blue;
-    float a0 = fromColor.Alpha;
 
-    float dr = pulseColor.Red - r0;
-    float dg = pulseColor.Green - g0;
-    float db = pulseColor.Blue - b0;
-    float da = pulseColor.Alpha - a0;
-
-    new Animation(t =>
-    {
-      float f = (float)t;
-      element.BackgroundColor = Color.FromRgba(
-        r0 + dr * f,
-        g0 + dg * f,
-        b0 + db * f,
-        a0 + da * f);
-    }).Commit(element, ColorAnimationName, length: downLength, easing: Easing.CubicOut, finished: (_, cancelled) =>
-    {
-      if (cancelled)
+    new Animation(t => element.BackgroundColor = LerpColor(fromColor, pulseColor, t))
+      .Commit(element, ColorAnimationName, length: downLength, easing: Easing.CubicOut, finished: (_, cancelled) =>
       {
-        return;
-      }
+        if (cancelled || !CanAnimate(element))
+        {
+          return;
+        }
 
-      float pr = pulseColor.Red;
-      float pg = pulseColor.Green;
-      float pb = pulseColor.Blue;
-      float pa = pulseColor.Alpha;
-
-      float rr = restColor.Red - pr;
-      float rg = restColor.Green - pg;
-      float rb = restColor.Blue - pb;
-      float ra = restColor.Alpha - pa;
-
-      new Animation(t =>
-      {
-        float f = (float)t;
-        element.BackgroundColor = Color.FromRgba(
-          pr + rr * f,
-          pg + rg * f,
-          pb + rb * f,
-          pa + ra * f);
-      }).Commit(element, ColorAnimationName, length: upLength, easing: Easing.CubicOut);
-    });
+        new Animation(t => element.BackgroundColor = LerpColor(pulseColor, restColor, t))
+          .Commit(element, ColorAnimationName, length: upLength, easing: Easing.CubicOut);
+      });
   }
 
   internal static void AnimateScaleTo(this VisualElement element, double targetScale, uint length = 120, Easing? easing = null)
   {
-    element.AbortAnimation(ScaleAnimationName);
+    SafeAbortAnimation(element, ScaleAnimationName);
 
     double fromScale = element.Scale;
     if (Math.Abs(fromScale - targetScale) < 0.001)
@@ -141,7 +126,7 @@ public static class AnimationExtensions
       return;
     }
 
-    if (length == 0)
+    if (length == 0 || !CanAnimate(element))
     {
       element.Scale = targetScale;
       return;
@@ -154,7 +139,14 @@ public static class AnimationExtensions
 
   internal static void AnimateSubtlePress(this VisualElement element)
   {
-    element.AbortAnimation(ScaleAnimationName);
+    SafeAbortAnimation(element, ScaleAnimationName);
+
+    if (!CanAnimate(element))
+    {
+      element.Scale = 1.0;
+      return;
+    }
+
     element.Scale = 0.975;
     new Animation(t => element.Scale = 0.975 + 0.025 * t)
       .Commit(element, ScaleAnimationName, length: 200, easing: Easing.CubicOut);
@@ -162,14 +154,20 @@ public static class AnimationExtensions
 
   internal static void AnimateResponsiveTap(this VisualElement element, double dipScale = 0.972, double restScale = 1.0)
   {
-    element.AbortAnimation(ScaleAnimationName);
+    SafeAbortAnimation(element, ScaleAnimationName);
+
+    if (!CanAnimate(element))
+    {
+      element.Scale = restScale;
+      return;
+    }
 
     double fromScale = element.Scale;
     double downDelta = dipScale - fromScale;
     new Animation(t => element.Scale = fromScale + downDelta * t)
       .Commit(element, ScaleAnimationName, length: 95, easing: Easing.CubicOut, finished: (_, cancelled) =>
       {
-        if (cancelled)
+        if (cancelled || !CanAnimate(element))
         {
           return;
         }
@@ -182,7 +180,16 @@ public static class AnimationExtensions
 
   internal static void AnimatePopupEntrance(this VisualElement element)
   {
-    element.AbortAnimation(PopupEntranceAnimationName);
+    SafeAbortAnimation(element, PopupEntranceAnimationName);
+
+    if (!CanAnimate(element))
+    {
+      element.Opacity = 1;
+      element.Scale = 1.0;
+      element.TranslationY = 0;
+      return;
+    }
+
     element.Opacity = 0;
     element.Scale = 0.98;
     element.TranslationY = 6;
@@ -195,25 +202,40 @@ public static class AnimationExtensions
     }).Commit(element, PopupEntranceAnimationName, length: 160, easing: Easing.CubicOut);
   }
 
+  internal static void StopPlayingPulseImmediate(this VisualElement element)
+  {
+    SafeAbortAnimation(element, PulseAnimationName);
+    element.Opacity = 0;
+    element.IsVisible = false;
+  }
+
   internal static void AnimatePlayingPulse(this VisualElement element, bool isPlaying)
   {
-    element.AbortAnimation(PulseAnimationName);
+    SafeAbortAnimation(element, PulseAnimationName);
 
     if (isPlaying)
     {
+      if (!CanAnimate(element))
+      {
+        element.Opacity = 1.0;
+        element.IsVisible = true;
+        return;
+      }
+
       element.Opacity = 0.55;
       element.IsVisible = true;
       new Animation(t =>
       {
         double wave = 0.5 - 0.5 * Math.Cos(t * Math.PI * 2.0);
         element.Opacity = 0.55 + 0.45 * wave;
-      }).Commit(element, PulseAnimationName, length: 1300, repeat: () => true);
+      }).Commit(element, PulseAnimationName, length: 1300, repeat: () => CanAnimate(element));
       return;
     }
 
-    if (!element.IsVisible)
+    if (!element.IsVisible || !CanAnimate(element))
     {
       element.Opacity = 0;
+      element.IsVisible = false;
       return;
     }
 
@@ -228,7 +250,7 @@ public static class AnimationExtensions
     new Animation(t => element.Opacity = startOpacity * (1.0 - t))
       .Commit(element, PulseAnimationName, length: 120, easing: Easing.CubicOut, finished: (_, cancelled) =>
       {
-        if (!cancelled)
+        if (!cancelled && CanAnimate(element))
         {
           element.Opacity = 0;
           element.IsVisible = false;
@@ -238,7 +260,17 @@ public static class AnimationExtensions
 
   internal static void AnimateLiquidMorphIn(this VisualElement element)
   {
-    element.AbortAnimation(MorphAnimationName);
+    SafeAbortAnimation(element, MorphAnimationName);
+
+    if (!CanAnimate(element))
+    {
+      element.Opacity = 1;
+      element.Scale = 1.0;
+      element.TranslationY = 0;
+      element.IsVisible = true;
+      return;
+    }
+
     element.Opacity = 0;
     element.Scale = 1.0;
     element.TranslationY = 3;
@@ -253,10 +285,19 @@ public static class AnimationExtensions
 
   internal static void AnimateSheetToggle(this VisualElement element, bool show)
   {
-    element.AbortAnimation(SheetAnimationName);
+    SafeAbortAnimation(element, SheetAnimationName);
 
     if (show)
     {
+      if (!CanAnimate(element))
+      {
+        element.Opacity = 1;
+        element.TranslationY = 0;
+        element.Scale = 1.0;
+        element.IsVisible = true;
+        return;
+      }
+
       element.Opacity = 0;
       element.TranslationY = 10;
       element.Scale = 1.0;
@@ -275,6 +316,14 @@ public static class AnimationExtensions
       return;
     }
 
+    if (!CanAnimate(element))
+    {
+      element.IsVisible = false;
+      element.Opacity = 1;
+      element.TranslationY = 0;
+      return;
+    }
+
     double startOpacity = element.Opacity;
     new Animation(t =>
     {
@@ -282,7 +331,7 @@ public static class AnimationExtensions
       element.TranslationY = 8.0 * t;
     }).Commit(element, SheetAnimationName, length: 140, easing: Easing.CubicIn, finished: (_, cancelled) =>
     {
-      if (!cancelled)
+      if (!cancelled && CanAnimate(element))
       {
         element.IsVisible = false;
         element.Opacity = 1;
@@ -293,11 +342,22 @@ public static class AnimationExtensions
 
   internal static void AnimateDrawerToggle(this VisualElement drawer, VisualElement scrim, bool show)
   {
-    drawer.AbortAnimation(DrawerAnimationName);
-    scrim.AbortAnimation(ScrimAnimationName);
+    SafeAbortAnimation(drawer, DrawerAnimationName);
+    SafeAbortAnimation(scrim, ScrimAnimationName);
 
     if (show)
     {
+      if (!CanAnimate(drawer) || !CanAnimate(scrim))
+      {
+        scrim.Opacity = 1;
+        scrim.IsVisible = true;
+        drawer.Opacity = 1;
+        drawer.TranslationX = 0;
+        drawer.Scale = 1.0;
+        drawer.IsVisible = true;
+        return;
+      }
+
       scrim.Opacity = 0;
       scrim.IsVisible = true;
       drawer.Opacity = 0;
@@ -321,13 +381,23 @@ public static class AnimationExtensions
       return;
     }
 
+    if (!CanAnimate(drawer) || !CanAnimate(scrim))
+    {
+      scrim.IsVisible = false;
+      scrim.Opacity = 0;
+      drawer.IsVisible = false;
+      drawer.TranslationX = 0;
+      drawer.Opacity = 1;
+      return;
+    }
+
     double startScrim = scrim.Opacity;
     double startDrawer = drawer.Opacity;
 
     new Animation(t => scrim.Opacity = startScrim * (1.0 - t))
       .Commit(scrim, ScrimAnimationName, length: 160, easing: Easing.CubicIn, finished: (_, cancelled) =>
       {
-        if (!cancelled)
+        if (!cancelled && CanAnimate(scrim))
         {
           scrim.IsVisible = false;
           scrim.Opacity = 0;
@@ -340,7 +410,7 @@ public static class AnimationExtensions
       drawer.TranslationX = -320.0 * t;
     }).Commit(drawer, DrawerAnimationName, length: 160, easing: Easing.CubicIn, finished: (_, cancelled) =>
     {
-      if (!cancelled)
+      if (!cancelled && CanAnimate(drawer))
       {
         drawer.IsVisible = false;
         drawer.TranslationX = 0;
@@ -351,10 +421,19 @@ public static class AnimationExtensions
 
   internal static void AnimateToastToggle(this VisualElement toast, bool show)
   {
-    toast.AbortAnimation(ToastAnimationName);
+    SafeAbortAnimation(toast, ToastAnimationName);
 
     if (show)
     {
+      if (!CanAnimate(toast))
+      {
+        toast.Opacity = 1;
+        toast.TranslationY = 0;
+        toast.Scale = 1.0;
+        toast.IsVisible = true;
+        return;
+      }
+
       toast.Opacity = 0;
       toast.TranslationY = -10;
       toast.Scale = 1.0;
@@ -373,6 +452,14 @@ public static class AnimationExtensions
       return;
     }
 
+    if (!CanAnimate(toast))
+    {
+      toast.IsVisible = false;
+      toast.TranslationY = 0;
+      toast.Opacity = 1;
+      return;
+    }
+
     double startOpacity = toast.Opacity;
     new Animation(t =>
     {
@@ -380,7 +467,7 @@ public static class AnimationExtensions
       toast.TranslationY = -8.0 * t;
     }).Commit(toast, ToastAnimationName, length: 140, easing: Easing.CubicIn, finished: (_, cancelled) =>
     {
-      if (!cancelled)
+      if (!cancelled && CanAnimate(toast))
       {
         toast.IsVisible = false;
         toast.TranslationY = 0;
@@ -391,7 +478,14 @@ public static class AnimationExtensions
 
   internal static void AnimateCardRemove(this VisualElement card, Action onCompleted)
   {
-    card.AbortAnimation(RemoveAnimationName);
+    SafeAbortAnimation(card, RemoveAnimationName);
+
+    if (!CanAnimate(card))
+    {
+      onCompleted();
+      return;
+    }
+
     double startScale = card.Scale;
     double startOpacity = card.Opacity;
 
@@ -410,30 +504,22 @@ public static class AnimationExtensions
 
   internal static Task<bool> ColorTo(this VisualElement element, Color color, uint length = 140, Easing? easing = null)
   {
-    element.AbortAnimation(ColorAnimationName);
+    SafeAbortAnimation(element, ColorAnimationName);
+
+    if (length == 0 || !CanAnimate(element))
+    {
+      element.BackgroundColor = color;
+      return Task.FromResult(CanAnimate(element));
+    }
 
     Color fromColor = element.BackgroundColor ?? Colors.Transparent;
     TaskCompletionSource<bool> tcs = new();
 
-    float r0 = fromColor.Red;
-    float g0 = fromColor.Green;
-    float b0 = fromColor.Blue;
-    float a0 = fromColor.Alpha;
-
-    float dr = color.Red - r0;
-    float dg = color.Green - g0;
-    float db = color.Blue - b0;
-    float da = color.Alpha - a0;
-
-    new Animation(t =>
-    {
-      float f = (float)t;
-      element.BackgroundColor = Color.FromRgba(
-        r0 + dr * f,
-        g0 + dg * f,
-        b0 + db * f,
-        a0 + da * f);
-    }).Commit(element, ColorAnimationName, length: length, easing: easing ?? Easing.CubicOut, finished: (v, cancelled) => { tcs.SetResult(!cancelled); });
+    new Animation(t => element.BackgroundColor = LerpColor(fromColor, color, t))
+      .Commit(element, ColorAnimationName, length: length, easing: easing ?? Easing.CubicOut, finished: (_, cancelled) =>
+      {
+        tcs.TrySetResult(!cancelled);
+      });
 
     return tcs.Task;
   }

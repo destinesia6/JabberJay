@@ -11,14 +11,33 @@ public partial class SoundCardView : ContentView
   public static readonly BindableProperty CommandTargetProperty =
     BindableProperty.Create(nameof(CommandTarget), typeof(MainViewModel), typeof(SoundCardView));
 
-  public static readonly BindableProperty CardWidthProperty =
-    BindableProperty.Create(nameof(CardWidth), typeof(double), typeof(SoundCardView), 150.0, propertyChanged: OnCardWidthChanged);
-
   private SoundItem? _subscribedItem;
   private bool _lastPlayingState;
+  private bool? _appliedPlayingState;
+  private AppTheme _appliedTheme = AppTheme.Unspecified;
+  private bool _hasActiveInlineMode;
   private int _lastSliderVolume = -1;
   private bool _suppressVolumeSync;
   private CancellationTokenSource? _deleteCancelCts;
+
+#if WINDOWS
+  private Border _bindKeyBorder = null!;
+  private Grid _bindTriggerGrid = null!;
+  private PointerHoverBehavior _bindHoverBehavior = null!;
+  private Label _bindLabel = null!;
+  private BoxView _clearBindDivider = null!;
+  private Grid _clearBindGrid = null!;
+#endif
+
+  private Grid? _renamePanel;
+  private Entry? _inlineRenameEntry;
+
+  private Grid? _volumePanel;
+  private Label? _inlineVolumeLabel;
+  private Slider? _inlineVolumeSlider;
+
+  private Grid? _deleteConfirmPanel;
+  private Border? _inlineDeleteConfirmBorder;
 
   public MainViewModel? CommandTarget
   {
@@ -26,24 +45,9 @@ public partial class SoundCardView : ContentView
     set => SetValue(CommandTargetProperty, value);
   }
 
-  public double CardWidth
-  {
-    get => (double)GetValue(CardWidthProperty);
-    set => SetValue(CardWidthProperty, value);
-  }
-
-  private static void OnCardWidthChanged(BindableObject bindable, object oldValue, object newValue)
-  {
-    if (bindable is SoundCardView card && newValue is double width && width > 0)
-    {
-      card.CardShell.WidthRequest = width;
-    }
-  }
-
   public SoundCardView()
   {
     InitializeComponent();
-    CardShell.WidthRequest = CardWidth;
 
     Loaded += OnCardLoaded;
     Unloaded += OnCardUnloaded;
@@ -54,45 +58,104 @@ public partial class SoundCardView : ContentView
       new ColumnDefinition(GridLength.Auto),
       new ColumnDefinition(GridLength.Auto),
       new ColumnDefinition(GridLength.Auto));
+    BuildWindowsBindKeyControl();
 #else
-    BindTriggerBorder.Behaviors.Clear();
-    ClearBindBorder.Behaviors.Clear();
-    BindKeyBorder.Behaviors.Clear();
-    ActionBarGrid.Children.Remove(BindKeyBorder);
     ActionBarGrid.ColumnDefinitions = new ColumnDefinitionCollection(
       new ColumnDefinition(GridLength.Star),
       new ColumnDefinition(GridLength.Star),
       new ColumnDefinition(GridLength.Star));
-
-    RenamePanel.Padding = new Thickness(6);
-    RenamePanel.RowSpacing = 4;
-    RenamePanel.ColumnSpacing = 4;
-    RenamePanel.RowDefinitions = new RowDefinitionCollection(
-      new RowDefinition(GridLength.Auto),
-      new RowDefinition(GridLength.Auto));
-    RenamePanel.ColumnDefinitions = new ColumnDefinitionCollection(
-      new ColumnDefinition(GridLength.Star),
-      new ColumnDefinition(GridLength.Star));
-    Grid.SetRow(InlineRenameBorder, 0);
-    Grid.SetColumn(InlineRenameBorder, 0);
-    Grid.SetColumnSpan(InlineRenameBorder, 2);
-    Grid.SetRow(InlineRenameSaveBorder, 1);
-    Grid.SetColumn(InlineRenameSaveBorder, 0);
-    InlineRenameSaveBorder.WidthRequest = -1;
-    InlineRenameSaveBorder.HeightRequest = 28;
-    Grid.SetRow(InlineRenameCancelBorder, 1);
-    Grid.SetColumn(InlineRenameCancelBorder, 1);
-    InlineRenameCancelBorder.WidthRequest = -1;
-    InlineRenameCancelBorder.HeightRequest = 28;
-
-    DeleteConfirmPanel.Children.Remove(RemovePromptLabel);
-    DeleteConfirmPanel.ColumnDefinitions = new ColumnDefinitionCollection(
-      new ColumnDefinition(GridLength.Star),
-      new ColumnDefinition(GridLength.Star));
-    Grid.SetColumn(InlineDeleteConfirmBorder, 0);
-    Grid.SetColumn(InlineDeleteCancelBorder, 1);
 #endif
   }
+
+#if WINDOWS
+  private void BuildWindowsBindKeyControl()
+  {
+    _bindKeyBorder = new Border
+    {
+      StrokeThickness = 0,
+      StrokeShape = new RoundRectangle { CornerRadius = 8 }
+    };
+    BindAppThemeColor(_bindKeyBorder, BackgroundColorProperty, "SurfaceControlLight", "SurfaceControlDark");
+    Grid.SetColumn(_bindKeyBorder, 0);
+
+    _bindTriggerGrid = new Grid();
+    BindAppThemeColor(_bindTriggerGrid, BackgroundColorProperty, "SurfaceControlLight", "SurfaceControlDark");
+
+    _bindHoverBehavior = CreateSurfaceHoverBehavior(_bindKeyBorder);
+    _bindTriggerGrid.Behaviors.Add(_bindHoverBehavior);
+    TapGestureRecognizer bindTap = new();
+    bindTap.Tapped += OnBindKeyTapped;
+    _bindTriggerGrid.GestureRecognizers.Add(bindTap);
+
+    _bindLabel = new Label
+    {
+      ClassId = "BindButton",
+      Text = "Bind Key",
+      FontFamily = "OpenSansSemibold",
+      FontSize = 12,
+      LineBreakMode = LineBreakMode.TailTruncation,
+      MaxLines = 1,
+      Padding = new Thickness(8, 7),
+      Margin = Thickness.Zero,
+      HorizontalTextAlignment = TextAlignment.Center,
+      VerticalTextAlignment = TextAlignment.Center
+    };
+    BindAppThemeColor(_bindLabel, Label.TextColorProperty, "TextSecondaryLight", "TextSecondaryDark");
+    _bindTriggerGrid.Children.Add(_bindLabel);
+
+    _clearBindDivider = new BoxView
+    {
+      IsVisible = false,
+      WidthRequest = 1,
+      Margin = new Thickness(0, 5)
+    };
+    BindAppThemeColor(_clearBindDivider, BoxView.ColorProperty, "BorderStrongLight", "BorderStrongDark");
+
+    _clearBindGrid = new Grid
+    {
+      IsVisible = false,
+      WidthRequest = 26
+    };
+    BindAppThemeColor(_clearBindGrid, BackgroundColorProperty, "SurfaceControlLight", "SurfaceControlDark");
+
+    PointerHoverBehavior clearHover = CreateHoverBehavior(
+      "SurfaceControlLight",
+      "SurfaceControlDark",
+      GetResourceColor("RemoveButtonHoverColor"),
+      GetResourceColor("RemoveButtonPressColor"),
+      scaleTarget: _bindKeyBorder);
+    _clearBindGrid.Behaviors.Add(clearHover);
+    TapGestureRecognizer clearTap = new();
+    clearTap.Tapped += OnClearBindTapped;
+    _clearBindGrid.GestureRecognizers.Add(clearTap);
+
+    Label clearLabel = new()
+    {
+      Text = "\u2715",
+      FontFamily = "OpenSansSemibold",
+      FontSize = 10,
+      HorizontalOptions = LayoutOptions.Center,
+      VerticalOptions = LayoutOptions.Center
+    };
+    BindAppThemeColor(clearLabel, Label.TextColorProperty, "TextPrimaryLight", "TextPrimaryDark");
+    _clearBindGrid.Children.Add(clearLabel);
+
+    Grid containerGrid = new()
+    {
+      ColumnSpacing = 0,
+      ColumnDefinitions = new ColumnDefinitionCollection(
+        new ColumnDefinition(GridLength.Star),
+        new ColumnDefinition(GridLength.Auto),
+        new ColumnDefinition(GridLength.Auto))
+    };
+    containerGrid.Add(_bindTriggerGrid, 0, 0);
+    containerGrid.Add(_clearBindDivider, 1, 0);
+    containerGrid.Add(_clearBindGrid, 2, 0);
+
+    _bindKeyBorder.Content = containerGrid;
+    ActionBarGrid.Add(_bindKeyBorder, 0, 0);
+  }
+#endif
 
   private void OnCardLoaded(object? sender, EventArgs e)
   {
@@ -112,13 +175,34 @@ public partial class SoundCardView : ContentView
       Application.Current.RequestedThemeChanged -= OnAppThemeChanged;
     }
 
-    PlayingDot.AnimatePlayingPulse(false);
+    if (PlayingDot.IsVisible || PlayingDot.AnimationIsRunning("PlayingPulse"))
+    {
+      PlayingDot.StopPlayingPulseImmediate();
+    }
+
+    CardShell.AbortAnimation("ScaleTo");
+    CardShell.AbortAnimation("CardRemove");
+    PlayBadge.AbortAnimation("ColorTo");
+    PlayBadge.AbortAnimation("ScaleTo");
+#if WINDOWS
+    _bindTriggerGrid.AbortAnimation("ColorTo");
+#endif
+    _renamePanel?.AbortAnimation("SubtlePanelIn");
+    _volumePanel?.AbortAnimation("SubtlePanelIn");
+    _deleteConfirmPanel?.AbortAnimation("SubtlePanelIn");
+    ActionBarGrid.AbortAnimation("SubtlePanelIn");
     CancelDeleteTimeout();
   }
 
   private void OnAppThemeChanged(object? sender, AppThemeChangedEventArgs e)
   {
-    ApplyPlayingVisuals(_lastPlayingState, animate: false);
+    ApplyPlayingVisuals(_lastPlayingState, animate: false, force: true);
+#if WINDOWS
+    if (_subscribedItem != null)
+    {
+      UpdateBindingState(_subscribedItem, animate: false);
+    }
+#endif
   }
 
   protected override void OnBindingContextChanged()
@@ -130,8 +214,16 @@ public partial class SoundCardView : ContentView
     }
 
     ResetInlineModes();
-    CardShell.Scale = 1.0;
-    CardShell.Opacity = 1.0;
+
+    if (Math.Abs(CardShell.Scale - 1.0) > 0.0001)
+    {
+      CardShell.Scale = 1.0;
+    }
+
+    if (Math.Abs(CardShell.Opacity - 1.0) > 0.0001)
+    {
+      CardShell.Opacity = 1.0;
+    }
 
     base.OnBindingContextChanged();
 
@@ -151,18 +243,25 @@ public partial class SoundCardView : ContentView
 
   private void OnSoundItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
   {
+    if (!MainThread.IsMainThread)
+    {
+      MainThread.BeginInvokeOnMainThread(() => OnSoundItemPropertyChanged(sender, e));
+      return;
+    }
+
     if (_subscribedItem == null)
     {
       return;
     }
 
+    bool canAnimate = IsLoaded && Handler != null;
     if (e.PropertyName is nameof(SoundItem.IsPlaying) or nameof(SoundItem.IsPlayingRemote))
     {
-      UpdatePlayingState(_subscribedItem, animate: true);
+      UpdatePlayingState(_subscribedItem, animate: canAnimate);
     }
-    else if (e.PropertyName is nameof(SoundItem.IsBindingKey) or nameof(SoundItem.HasBinding))
+    else if (e.PropertyName is nameof(SoundItem.Binding) or nameof(SoundItem.IsBindingKey) or nameof(SoundItem.HasBinding))
     {
-      UpdateBindingState(_subscribedItem, animate: e.PropertyName == nameof(SoundItem.IsBindingKey));
+      UpdateBindingState(_subscribedItem, animate: canAnimate && e.PropertyName == nameof(SoundItem.IsBindingKey));
     }
   }
 
@@ -183,11 +282,23 @@ public partial class SoundCardView : ContentView
     ApplyPlayingVisuals(isPlaying, animate);
   }
 
-  private void ApplyPlayingVisuals(bool isPlaying, bool animate)
+  private void ApplyPlayingVisuals(bool isPlaying, bool animate, bool force = false)
   {
-    PlayingDot.AnimatePlayingPulse(isPlaying);
+    AppTheme currentTheme = Application.Current?.RequestedTheme ?? AppTheme.Unspecified;
+    if (!force && !animate && _appliedPlayingState == isPlaying && _appliedTheme == currentTheme)
+    {
+      return;
+    }
 
-    bool isLight = Application.Current?.RequestedTheme == AppTheme.Light;
+    _appliedPlayingState = isPlaying;
+    _appliedTheme = currentTheme;
+
+    if (isPlaying || PlayingDot.IsVisible || PlayingDot.AnimationIsRunning("PlayingPulse"))
+    {
+      PlayingDot.AnimatePlayingPulse(isPlaying);
+    }
+
+    bool isLight = currentTheme == AppTheme.Light;
     if (isPlaying)
     {
       Brush? accentBrush = GetResourceBrush("AccentStrokeBrush");
@@ -243,14 +354,23 @@ public partial class SoundCardView : ContentView
   private void UpdateBindingState(SoundItem item, bool animate)
   {
 #if WINDOWS
-    BindTriggerBorder.StrokeShape = new RoundRectangle
+    _bindLabel.Text = item.BindLabelText;
+    if (item.IsBindingKey)
     {
-      CornerRadius = item.HasBinding ? new CornerRadius(8, 0, 8, 0) : new CornerRadius(8)
-    };
+      _bindLabel.TextColor = Colors.White;
+    }
+    else
+    {
+      BindAppThemeColor(_bindLabel, Label.TextColorProperty, "TextSecondaryLight", "TextSecondaryDark");
+    }
+
+    bool hasBinding = item.HasBinding;
+    _clearBindDivider.IsVisible = hasBinding;
+    _clearBindGrid.IsVisible = hasBinding;
 
     Color? targetColor = item.IsBindingKey
       ? GetResourceColor("BindingHighlightColor")
-      : BindHoverBehavior.NormalColor;
+      : _bindHoverBehavior.NormalColor;
 
     if (targetColor == null)
     {
@@ -259,23 +379,330 @@ public partial class SoundCardView : ContentView
 
     if (animate)
     {
-      BindTriggerBorder.AnimateBackgroundColorTo(targetColor, 140);
+      _bindTriggerGrid.AnimateBackgroundColorTo(targetColor, 140);
     }
     else
     {
-      BindTriggerBorder.BackgroundColor = targetColor;
+      _bindTriggerGrid.BackgroundColor = targetColor;
     }
 #endif
   }
 
   private void ResetInlineModes()
   {
+    if (!_hasActiveInlineMode)
+    {
+      return;
+    }
+
+    _hasActiveInlineMode = false;
     CancelDeleteTimeout();
-    RenamePanel.IsVisible = false;
-    PlayPanel.IsVisible = true;
-    VolumePanel.IsVisible = false;
-    DeleteConfirmPanel.IsVisible = false;
-    ActionBarGrid.IsVisible = true;
+
+    if (_renamePanel != null)
+    {
+      _renamePanel.IsVisible = false;
+    }
+
+    if (!PlayPanel.IsVisible)
+    {
+      PlayPanel.IsVisible = true;
+    }
+
+    if (_volumePanel != null)
+    {
+      _volumePanel.IsVisible = false;
+    }
+
+    if (_deleteConfirmPanel != null)
+    {
+      _deleteConfirmPanel.IsVisible = false;
+    }
+
+    if (!ActionBarGrid.IsVisible)
+    {
+      ActionBarGrid.IsVisible = true;
+    }
+  }
+
+  private Grid EnsureRenamePanel()
+  {
+    if (_renamePanel != null)
+    {
+      return _renamePanel;
+    }
+
+    bool isWindows = DeviceInfo.Platform == DevicePlatform.WinUI;
+
+    _inlineRenameEntry = new Entry
+    {
+      StyleId = "GlassEntry",
+      Placeholder = "Sound name",
+      FontSize = isWindows ? 13 : 12,
+      MinimumHeightRequest = 34,
+      VerticalOptions = LayoutOptions.Center
+    };
+    BindAppThemeColor(_inlineRenameEntry, Entry.PlaceholderColorProperty, "TextMutedLight", "TextMutedDark");
+    BindAppThemeColor(_inlineRenameEntry, Entry.TextColorProperty, "TextPrimaryLight", "TextPrimaryDark");
+    _inlineRenameEntry.Completed += OnInlineRenameSave;
+
+    Border entryBorder = new()
+    {
+      StrokeShape = new RoundRectangle { CornerRadius = 8 },
+      StrokeThickness = 1,
+      Padding = new Thickness(10, 0),
+      Content = _inlineRenameEntry
+    };
+    BindAppThemeColor(entryBorder, BackgroundColorProperty, "SurfaceRecessedLight", "SurfaceRecessedDark");
+    BindAppThemeBrush(entryBorder, Border.StrokeProperty, "BorderStrongBrushLight", "BorderStrongBrushDark");
+
+    Border saveBorder = new()
+    {
+      StrokeShape = new RoundRectangle { CornerRadius = 8 },
+      StrokeThickness = 0,
+      VerticalOptions = LayoutOptions.Center,
+      WidthRequest = isWindows ? 34 : -1,
+      HeightRequest = isWindows ? 34 : 28
+    };
+    saveBorder.Behaviors.Add(CreateFixedHoverBehavior("ConfirmButtonColor", "ConfirmButtonHoverColor", "ConfirmButtonPressColor"));
+    TapGestureRecognizer saveTap = new();
+    saveTap.Tapped += OnInlineRenameSave;
+    saveBorder.GestureRecognizers.Add(saveTap);
+    saveBorder.Content = new Label
+    {
+      Text = "\u2713",
+      TextColor = Colors.White,
+      FontFamily = "OpenSansSemibold",
+      FontSize = 14,
+      HorizontalOptions = LayoutOptions.Center,
+      VerticalOptions = LayoutOptions.Center
+    };
+
+    Border cancelBorder = new()
+    {
+      StrokeShape = new RoundRectangle { CornerRadius = 8 },
+      StrokeThickness = 0,
+      VerticalOptions = LayoutOptions.Center,
+      WidthRequest = isWindows ? 34 : -1,
+      HeightRequest = isWindows ? 34 : 28
+    };
+    cancelBorder.Behaviors.Add(CreateSurfaceHoverBehavior());
+    TapGestureRecognizer cancelTap = new();
+    cancelTap.Tapped += OnInlineRenameCancel;
+    cancelBorder.GestureRecognizers.Add(cancelTap);
+    cancelBorder.Content = new Label
+    {
+      Text = "\u2715",
+      FontFamily = "OpenSansSemibold",
+      FontSize = 12,
+      HorizontalOptions = LayoutOptions.Center,
+      VerticalOptions = LayoutOptions.Center
+    };
+
+    Grid renamePanel = new()
+    {
+      IsVisible = false,
+      VerticalOptions = LayoutOptions.Center
+    };
+
+    if (isWindows)
+    {
+      renamePanel.Padding = new Thickness(8, 10);
+      renamePanel.ColumnSpacing = 5;
+      renamePanel.ColumnDefinitions = new ColumnDefinitionCollection(
+        new ColumnDefinition(GridLength.Star),
+        new ColumnDefinition(GridLength.Auto),
+        new ColumnDefinition(GridLength.Auto));
+      renamePanel.Add(entryBorder, 0, 0);
+      renamePanel.Add(saveBorder, 1, 0);
+      renamePanel.Add(cancelBorder, 2, 0);
+    }
+    else
+    {
+      renamePanel.Padding = new Thickness(6);
+      renamePanel.RowSpacing = 4;
+      renamePanel.ColumnSpacing = 4;
+      renamePanel.RowDefinitions = new RowDefinitionCollection(
+        new RowDefinition(GridLength.Auto),
+        new RowDefinition(GridLength.Auto));
+      renamePanel.ColumnDefinitions = new ColumnDefinitionCollection(
+        new ColumnDefinition(GridLength.Star),
+        new ColumnDefinition(GridLength.Star));
+      Grid.SetColumnSpan(entryBorder, 2);
+      renamePanel.Add(entryBorder, 0, 0);
+      renamePanel.Add(saveBorder, 0, 1);
+      renamePanel.Add(cancelBorder, 1, 1);
+    }
+
+    _renamePanel = renamePanel;
+    CardGrid.Add(_renamePanel, 0, 0);
+    return _renamePanel;
+  }
+
+  private Grid EnsureVolumePanel()
+  {
+    if (_volumePanel != null)
+    {
+      return _volumePanel;
+    }
+
+    bool isWindows = DeviceInfo.Platform == DevicePlatform.WinUI;
+
+    _inlineVolumeLabel = new Label
+    {
+      FontFamily = "OpenSansSemibold",
+      FontSize = isWindows ? 11.5 : 10.5,
+      HorizontalOptions = LayoutOptions.Start,
+      VerticalOptions = LayoutOptions.Center,
+      Margin = new Thickness(2, 0, 0, 0)
+    };
+    BindAppThemeColor(_inlineVolumeLabel, Label.TextColorProperty, "TextSecondaryLight", "TextSecondaryDark");
+
+    Border doneBorder = new()
+    {
+      StrokeShape = new RoundRectangle { CornerRadius = 6 },
+      StrokeThickness = 0,
+      WidthRequest = 26,
+      HeightRequest = 22,
+      VerticalOptions = LayoutOptions.Center
+    };
+    doneBorder.Behaviors.Add(CreateFixedHoverBehavior("ConfirmButtonColor", "ConfirmButtonHoverColor", "ConfirmButtonPressColor"));
+    TapGestureRecognizer doneTap = new();
+    doneTap.Tapped += OnInlineVolumeDone;
+    doneBorder.GestureRecognizers.Add(doneTap);
+    doneBorder.Content = new Label
+    {
+      Text = "\u2713",
+      TextColor = Colors.White,
+      FontFamily = "OpenSansSemibold",
+      FontSize = 11,
+      HorizontalOptions = LayoutOptions.Center,
+      VerticalOptions = LayoutOptions.Center
+    };
+
+    Grid headerGrid = new()
+    {
+      ColumnDefinitions = new ColumnDefinitionCollection(
+        new ColumnDefinition(GridLength.Star),
+        new ColumnDefinition(GridLength.Auto))
+    };
+    headerGrid.Add(_inlineVolumeLabel, 0, 0);
+    headerGrid.Add(doneBorder, 1, 0);
+
+    _inlineVolumeSlider = new Slider
+    {
+      Minimum = 0,
+      Maximum = 100,
+      HorizontalOptions = LayoutOptions.Fill,
+      VerticalOptions = LayoutOptions.Center,
+      Margin = new Thickness(0, -2, 0, 0)
+    };
+    _inlineVolumeSlider.ValueChanged += OnInlineVolumeChanged;
+    _inlineVolumeSlider.DragCompleted += OnInlineVolumeDragCompleted;
+
+    Grid volumePanel = new()
+    {
+      IsVisible = false,
+      Padding = isWindows ? new Thickness(10, 6) : new Thickness(6, 5),
+      RowSpacing = 2,
+      RowDefinitions = new RowDefinitionCollection(
+        new RowDefinition(GridLength.Auto),
+        new RowDefinition(GridLength.Auto))
+    };
+    volumePanel.Add(headerGrid, 0, 0);
+    volumePanel.Add(_inlineVolumeSlider, 0, 1);
+
+    _volumePanel = volumePanel;
+    FooterGrid.Children.Add(_volumePanel);
+    return _volumePanel;
+  }
+
+  private Grid EnsureDeleteConfirmPanel()
+  {
+    if (_deleteConfirmPanel != null)
+    {
+      return _deleteConfirmPanel;
+    }
+
+    bool isWindows = DeviceInfo.Platform == DevicePlatform.WinUI;
+
+    Border confirmBorder = new()
+    {
+      StrokeShape = new RoundRectangle { CornerRadius = 8 },
+      StrokeThickness = 0
+    };
+    confirmBorder.Behaviors.Add(CreateFixedHoverBehavior("DangerConfirmColor", "DangerConfirmHoverColor", "DangerConfirmPressColor", HapticStyle.Confirm));
+    TapGestureRecognizer confirmTap = new();
+    confirmTap.Tapped += OnInlineDeleteConfirm;
+    confirmBorder.GestureRecognizers.Add(confirmTap);
+    confirmBorder.Content = new Label
+    {
+      Text = "Delete",
+      TextColor = Colors.White,
+      FontFamily = "OpenSansSemibold",
+      FontSize = isWindows ? 12 : 11,
+      Padding = isWindows ? new Thickness(10, 7) : new Thickness(4, 6),
+      HorizontalOptions = LayoutOptions.Center,
+      VerticalOptions = LayoutOptions.Center
+    };
+    _inlineDeleteConfirmBorder = confirmBorder;
+
+    Border cancelBorder = new()
+    {
+      StrokeShape = new RoundRectangle { CornerRadius = 8 },
+      StrokeThickness = 0
+    };
+    cancelBorder.Behaviors.Add(CreateSurfaceHoverBehavior());
+    TapGestureRecognizer cancelTap = new();
+    cancelTap.Tapped += OnInlineDeleteCancel;
+    cancelBorder.GestureRecognizers.Add(cancelTap);
+    cancelBorder.Content = new Label
+    {
+      Text = "Cancel",
+      FontFamily = "OpenSansSemibold",
+      FontSize = isWindows ? 12 : 11,
+      Padding = isWindows ? new Thickness(10, 7) : new Thickness(8, 6),
+      HorizontalOptions = LayoutOptions.Center,
+      VerticalOptions = LayoutOptions.Center
+    };
+
+    Grid deletePanel = new()
+    {
+      IsVisible = false,
+      Padding = isWindows ? new Thickness(6) : new Thickness(4),
+      ColumnSpacing = isWindows ? 5 : 4
+    };
+
+    if (isWindows)
+    {
+      Label promptLabel = new()
+      {
+        Text = "Remove?",
+        FontFamily = "OpenSansSemibold",
+        FontSize = 12,
+        VerticalOptions = LayoutOptions.Center,
+        Margin = new Thickness(6, 0, 0, 0)
+      };
+
+      deletePanel.ColumnDefinitions = new ColumnDefinitionCollection(
+        new ColumnDefinition(GridLength.Star),
+        new ColumnDefinition(GridLength.Auto),
+        new ColumnDefinition(GridLength.Auto));
+      deletePanel.Add(promptLabel, 0, 0);
+      deletePanel.Add(confirmBorder, 1, 0);
+      deletePanel.Add(cancelBorder, 2, 0);
+    }
+    else
+    {
+      deletePanel.ColumnDefinitions = new ColumnDefinitionCollection(
+        new ColumnDefinition(GridLength.Star),
+        new ColumnDefinition(GridLength.Star));
+      deletePanel.Add(confirmBorder, 0, 0);
+      deletePanel.Add(cancelBorder, 1, 0);
+    }
+
+    _deleteConfirmPanel = deletePanel;
+    FooterGrid.Children.Add(_deleteConfirmPanel);
+    return _deleteConfirmPanel;
   }
 
   private void CancelDeleteTimeout()
@@ -285,6 +712,79 @@ public partial class SoundCardView : ContentView
       _deleteCancelCts.Cancel();
       _deleteCancelCts.Dispose();
       _deleteCancelCts = null;
+    }
+  }
+
+  private static PointerHoverBehavior CreateSurfaceHoverBehavior(VisualElement? scaleTarget = null) =>
+    CreateHoverBehavior(
+      "SurfaceControlLight",
+      "SurfaceControlDark",
+      GetResourceColor(Application.Current?.RequestedTheme == AppTheme.Light ? "SurfaceControlHoverLight" : "SurfaceControlHoverDark"),
+      GetResourceColor(Application.Current?.RequestedTheme == AppTheme.Light ? "SurfaceControlPressLight" : "SurfaceControlPressDark"),
+      scaleTarget,
+      hoverKeyLight: "SurfaceControlHoverLight",
+      hoverKeyDark: "SurfaceControlHoverDark",
+      pressKeyLight: "SurfaceControlPressLight",
+      pressKeyDark: "SurfaceControlPressDark");
+
+  private static PointerHoverBehavior CreateFixedHoverBehavior(
+    string normalKey,
+    string hoverKey,
+    string pressKey,
+    HapticStyle hapticStyle = HapticStyle.Click) =>
+    new()
+    {
+      NormalColor = GetResourceColor(normalKey),
+      HoverColor = GetResourceColor(hoverKey),
+      PressColor = GetResourceColor(pressKey),
+      HapticStyle = hapticStyle
+    };
+
+  private static PointerHoverBehavior CreateHoverBehavior(
+    string normalKeyLight,
+    string normalKeyDark,
+    Color? hoverFallback,
+    Color? pressFallback,
+    VisualElement? scaleTarget = null,
+    string? hoverKeyLight = null,
+    string? hoverKeyDark = null,
+    string? pressKeyLight = null,
+    string? pressKeyDark = null)
+  {
+    PointerHoverBehavior behavior = new()
+    {
+      HoverColor = hoverFallback,
+      PressColor = pressFallback,
+      ScaleTarget = scaleTarget
+    };
+
+    BindAppThemeColor(behavior, PointerHoverBehavior.NormalColorProperty, normalKeyLight, normalKeyDark);
+    if (hoverKeyLight != null && hoverKeyDark != null)
+    {
+      BindAppThemeColor(behavior, PointerHoverBehavior.HoverColorProperty, hoverKeyLight, hoverKeyDark);
+    }
+
+    if (pressKeyLight != null && pressKeyDark != null)
+    {
+      BindAppThemeColor(behavior, PointerHoverBehavior.PressColorProperty, pressKeyLight, pressKeyDark);
+    }
+
+    return behavior;
+  }
+
+  private static void BindAppThemeColor(BindableObject target, BindableProperty property, string lightKey, string darkKey)
+  {
+    if (GetResourceColor(lightKey) is Color light && GetResourceColor(darkKey) is Color dark)
+    {
+      target.SetAppThemeColor(property, light, dark);
+    }
+  }
+
+  private static void BindAppThemeBrush(BindableObject target, BindableProperty property, string lightKey, string darkKey)
+  {
+    if (GetResourceBrush(lightKey) is Brush light && GetResourceBrush(darkKey) is Brush dark)
+    {
+      target.SetAppTheme(property, light, dark);
     }
   }
 
@@ -330,17 +830,19 @@ public partial class SoundCardView : ContentView
       return;
     }
 
+    _hasActiveInlineMode = true;
+    Grid renamePanel = EnsureRenamePanel();
     PlayPanel.IsVisible = false;
-    InlineRenameEntry.Text = item.DisplayName;
-    RenamePanel.AnimateLiquidMorphIn();
-    InlineRenameEntry.Focus();
+    _inlineRenameEntry!.Text = item.DisplayName;
+    renamePanel.AnimateLiquidMorphIn();
+    _inlineRenameEntry.Focus();
   }
 
   private void OnInlineRenameSave(object? sender, EventArgs e)
   {
-    if (BindingContext is SoundItem item)
+    if (BindingContext is SoundItem item && _inlineRenameEntry != null)
     {
-      string newName = InlineRenameEntry.Text?.Trim() ?? string.Empty;
+      string newName = _inlineRenameEntry.Text?.Trim() ?? string.Empty;
       if (!string.IsNullOrEmpty(newName) && !string.Equals(newName, item.DisplayName, StringComparison.Ordinal))
       {
         try
@@ -354,13 +856,21 @@ public partial class SoundCardView : ContentView
       }
     }
 
-    RenamePanel.IsVisible = false;
+    if (_renamePanel != null)
+    {
+      _renamePanel.IsVisible = false;
+    }
+
     PlayPanel.AnimateLiquidMorphIn();
   }
 
   private void OnInlineRenameCancel(object? sender, TappedEventArgs e)
   {
-    RenamePanel.IsVisible = false;
+    if (_renamePanel != null)
+    {
+      _renamePanel.IsVisible = false;
+    }
+
     PlayPanel.AnimateLiquidMorphIn();
   }
 
@@ -371,24 +881,30 @@ public partial class SoundCardView : ContentView
       return;
     }
 
+    _hasActiveInlineMode = true;
     CancelDeleteTimeout();
-    DeleteConfirmPanel.IsVisible = false;
+    if (_deleteConfirmPanel != null)
+    {
+      _deleteConfirmPanel.IsVisible = false;
+    }
+
     ActionBarGrid.IsVisible = false;
+    Grid volumePanel = EnsureVolumePanel();
 
     _suppressVolumeSync = true;
     try
     {
       int clamped = Math.Clamp(item.Volume, 0, 100);
       _lastSliderVolume = clamped;
-      InlineVolumeSlider.Value = clamped;
-      InlineVolumeLabel.Text = SoundItem.GetVolumeLabel(clamped);
+      _inlineVolumeSlider!.Value = clamped;
+      _inlineVolumeLabel!.Text = SoundItem.GetVolumeLabel(clamped);
     }
     finally
     {
       _suppressVolumeSync = false;
     }
 
-    VolumePanel.AnimateLiquidMorphIn();
+    volumePanel.AnimateLiquidMorphIn();
   }
 
   private void OnInlineVolumeChanged(object? sender, ValueChangedEventArgs e)
@@ -405,7 +921,11 @@ public partial class SoundCardView : ContentView
     }
 
     _lastSliderVolume = rounded;
-    InlineVolumeLabel.Text = SoundItem.GetVolumeLabel(rounded);
+    if (_inlineVolumeLabel != null)
+    {
+      _inlineVolumeLabel.Text = SoundItem.GetVolumeLabel(rounded);
+    }
+
     if (BindingContext is SoundItem item)
     {
       item.Volume = rounded;
@@ -414,31 +934,41 @@ public partial class SoundCardView : ContentView
 
   private void OnInlineVolumeDragCompleted(object? sender, EventArgs e)
   {
-    if (BindingContext is SoundItem item)
+    if (BindingContext is SoundItem item && _inlineVolumeSlider != null)
     {
-      int rounded = Math.Clamp((int)Math.Round(InlineVolumeSlider.Value), 0, 100);
+      int rounded = Math.Clamp((int)Math.Round(_inlineVolumeSlider.Value), 0, 100);
       CommandTarget?.SetSoundVolume(item, rounded);
     }
   }
 
   private void OnInlineVolumeDone(object? sender, TappedEventArgs e)
   {
-    if (BindingContext is SoundItem item)
+    if (BindingContext is SoundItem item && _inlineVolumeSlider != null)
     {
-      int rounded = Math.Clamp((int)Math.Round(InlineVolumeSlider.Value), 0, 100);
+      int rounded = Math.Clamp((int)Math.Round(_inlineVolumeSlider.Value), 0, 100);
       CommandTarget?.SetSoundVolume(item, rounded);
     }
 
-    VolumePanel.IsVisible = false;
+    if (_volumePanel != null)
+    {
+      _volumePanel.IsVisible = false;
+    }
+
     ActionBarGrid.AnimateLiquidMorphIn();
   }
 
   private void OnRemoveTapped(object? sender, TappedEventArgs e)
   {
+    _hasActiveInlineMode = true;
     CancelDeleteTimeout();
-    VolumePanel.IsVisible = false;
+    if (_volumePanel != null)
+    {
+      _volumePanel.IsVisible = false;
+    }
+
     ActionBarGrid.IsVisible = false;
-    DeleteConfirmPanel.AnimateLiquidMorphIn();
+    Grid deleteConfirmPanel = EnsureDeleteConfirmPanel();
+    deleteConfirmPanel.AnimateLiquidMorphIn();
 
     CancellationTokenSource cts = new();
     _deleteCancelCts = cts;
@@ -452,10 +982,20 @@ public partial class SoundCardView : ContentView
       await Task.Delay(4000, token);
       MainThread.BeginInvokeOnMainThread(() =>
       {
-        if (!token.IsCancellationRequested && DeleteConfirmPanel.IsVisible)
+        if (!token.IsCancellationRequested && _deleteConfirmPanel is { IsVisible: true })
         {
-          DeleteConfirmPanel.IsVisible = false;
-          ActionBarGrid.AnimateLiquidMorphIn();
+          _deleteConfirmPanel.IsVisible = false;
+          if (IsLoaded && Handler != null)
+          {
+            ActionBarGrid.AnimateLiquidMorphIn();
+          }
+          else
+          {
+            ActionBarGrid.Opacity = 1;
+            ActionBarGrid.Scale = 1.0;
+            ActionBarGrid.TranslationY = 0;
+            ActionBarGrid.IsVisible = true;
+          }
         }
       });
     }
@@ -472,13 +1012,26 @@ public partial class SoundCardView : ContentView
       return;
     }
 
+    if (PlayingDot.IsVisible || PlayingDot.AnimationIsRunning("PlayingPulse"))
+    {
+      PlayingDot.StopPlayingPulseImmediate();
+    }
+
+    PlayBadge.AbortAnimation("ColorTo");
+    PlayBadge.AbortAnimation("ScaleTo");
+    _inlineDeleteConfirmBorder?.AbortAnimation("ColorTo");
+    _inlineDeleteConfirmBorder?.AbortAnimation("ScaleTo");
     CardShell.AnimateCardRemove(() => CommandTarget?.RemoveSound(item));
   }
 
   private void OnInlineDeleteCancel(object? sender, TappedEventArgs e)
   {
     CancelDeleteTimeout();
-    DeleteConfirmPanel.IsVisible = false;
+    if (_deleteConfirmPanel != null)
+    {
+      _deleteConfirmPanel.IsVisible = false;
+    }
+
     ActionBarGrid.AnimateLiquidMorphIn();
   }
 }

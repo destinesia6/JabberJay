@@ -41,7 +41,7 @@ public partial class MainViewModel : ObservableObject
   private string _searchQuery = string.Empty;
 
   [ObservableProperty]
-  private double _cardWidth = DeviceInfo.Platform == DevicePlatform.Android ? 116 : 248;
+  private int _gridColumns = DeviceInfo.Platform == DevicePlatform.Android ? 3 : 4;
 
   public bool HasSearchQuery => !string.IsNullOrWhiteSpace(SearchQuery);
 
