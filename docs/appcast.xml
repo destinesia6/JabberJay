@@ -5,11 +5,11 @@
     <description>Most recent changes with links to updates</description>
     <language>en</language>
     <item>
-      <title>Application 1.4.0</title>
-      <pubDate>Tue, 08 Dec 2026 23:52:25 +00:00</pubDate>
-      <sparkle:version>1.4.0</sparkle:version>
-      <sparkle:shortVersionString>1.4.0</sparkle:shortVersionString>
-      <enclosure url="https://github.com/destinesia6/JabberJay/releases/download/1.4.0/JabberJay.7z" sparkle:version="1.4.0" sparkle:shortVersionString="1.4.0" length="201989557" sparkle:os="windows" type="application/x-7z-compressed" sparkle:criticalUpdate="false" sparkle:signature="E8b5437cC3OyOlYoMOwD4BgEXWr4twkkxXQgr34xZftdohIyZaBrHBc/anYC1iKHYRbDp5OmcLP4ssSA12JeDg==" />
+      <title>Application 2.0.0</title>
+      <pubDate>Thu, 10 Dec 2026 01:15:09 +00:00</pubDate>
+      <sparkle:version>2.0.0</sparkle:version>
+      <sparkle:shortVersionString>2.0.0</sparkle:shortVersionString>
+      <enclosure url="https://github.com/destinesia6/JabberJay/releases/download/2.0.0/JabberJay.7z" sparkle:version="2.0.0" sparkle:shortVersionString="2.0.0" length="202347464" sparkle:os="windows" type="application/x-7z-compressed" sparkle:criticalUpdate="false" sparkle:signature="/HRX+PX1plDX3N0Z8B2hwLHTA2iTLSHwXGVgoS/CUt0VbM+pSaor0TsJ/MMgzLsQ2pgc4Hs/spQZzzo9ETx3DQ==" />
     </item>
   </channel>
 </rss>
