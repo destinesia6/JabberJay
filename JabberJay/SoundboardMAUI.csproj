@@ -30,7 +30,7 @@
         <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
         
         <!-- Versions -->
-        <ApplicationDisplayVersion>1.4.0</ApplicationDisplayVersion>
+        <ApplicationDisplayVersion>2.0.0</ApplicationDisplayVersion>
         
         <ApplicationVersion>1</ApplicationVersion>
         <Version>$(ApplicationDisplayVersion)</Version>
