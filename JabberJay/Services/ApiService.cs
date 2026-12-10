@@ -32,7 +32,9 @@ public class ApiService : IDisposable
 	/// <summary>
 	/// Requests a signed download URL from the Cloud Run API.
 	/// </summary>
-	public async Task<AudioResponse?> RequestAudioDownloadUrl(string videoUrl, CancellationToken cancellationToken = default)
+	public async Task<AudioResponse?> RequestAudioDownloadUrl(
+		string videoUrl,
+		CancellationToken cancellationToken = default)
 	{
 		AudioRequest requestData = new() { VideoUrl = videoUrl };
 		using JsonContent jsonContent = JsonContent.Create(requestData, AudioJsonContext.Default.AudioRequest);
@@ -100,7 +102,17 @@ public class ApiService : IDisposable
 
 			string filePath = Path.Combine(outputDirectory, targetFileName);
 
-			if (File.Exists(filePath)) return null;
+			if (File.Exists(filePath))
+			{
+				string baseName = Path.GetFileNameWithoutExtension(targetFileName);
+				string extension = Path.GetExtension(targetFileName);
+				int suffix = 2;
+				do
+				{
+					filePath = Path.Combine(outputDirectory, $"{baseName} ({suffix++}){extension}");
+				}
+				while (File.Exists(filePath));
+			}
 
 			using HttpResponseMessage response = await HttpClient.GetAsync(fileUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 			response.EnsureSuccessStatusCode();

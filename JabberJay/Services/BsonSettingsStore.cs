@@ -183,7 +183,8 @@ public class BsonSettingsStore : ISettingsStore
           normalized[key] = new SoundBindingEntry
           {
             Binding = entry.Value.Binding,
-            Volume = entry.Value.Volume
+            Volume = entry.Value.Volume,
+            IsFavorite = entry.Value.IsFavorite
           };
         }
       }
@@ -208,13 +209,14 @@ public class BsonSettingsStore : ISettingsStore
     foreach (KeyValuePair<string, SoundBindingEntry> entry in bindings)
     {
       if (entry.Value == null) continue;
-      if (entry.Value.Binding == null && entry.Value.Volume == 100) continue;
+      if (entry.Value.Binding == null && entry.Value.Volume == 100 && !entry.Value.IsFavorite) continue;
       string key = NormalizeSoundKey(entry.Key);
       if (string.IsNullOrEmpty(key)) continue;
       filtered[key] = new SoundBindingEntry
       {
         Binding = entry.Value.Binding,
-        Volume = entry.Value.Volume
+        Volume = entry.Value.Volume,
+        IsFavorite = entry.Value.IsFavorite
       };
     }
 
@@ -230,7 +232,11 @@ public class BsonSettingsStore : ISettingsStore
   {
     Port = source.Port,
     IpAddress = source.IpAddress,
-    ServerStarted = source.ServerStarted
+    ServerStarted = source.ServerStarted,
+    MasterVolume = Math.Clamp(source.MasterVolume, 0, 100),
+    CutPreviousOnPlay = source.CutPreviousOnPlay,
+    Theme = source.Theme is "Light" or "Dark" or "System" ? source.Theme : "System",
+    HideFirewallGuide = source.HideFirewallGuide
   };
 
   private static Dictionary<string, SoundBindingEntry> CloneBindings(Dictionary<string, SoundBindingEntry> source)
@@ -241,7 +247,8 @@ public class BsonSettingsStore : ISettingsStore
       clone[kvp.Key] = new SoundBindingEntry
       {
         Binding = kvp.Value.Binding,
-        Volume = kvp.Value.Volume
+        Volume = kvp.Value.Volume,
+        IsFavorite = kvp.Value.IsFavorite
       };
     }
     return clone;

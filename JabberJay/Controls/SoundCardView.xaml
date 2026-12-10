@@ -41,9 +41,12 @@
                 </Grid.HeightRequest>
                 <Grid.Behaviors>
                     <helpers:PointerHoverBehavior x:Name="PlayHoverBehavior"
-                                                  NormalColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
-                                                  HoverColor="{AppThemeBinding Light={StaticResource SurfaceCardFooterLight}, Dark={StaticResource SurfaceControlDark}}"
-                                                  PressColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                                  NormalColorLight="{StaticResource SurfaceCardLight}"
+                                                  NormalColorDark="{StaticResource SurfaceCardDark}"
+                                                  HoverColorLight="{StaticResource SurfaceCardFooterLight}"
+                                                  HoverColorDark="{StaticResource SurfaceControlDark}"
+                                                  PressColorLight="{StaticResource SurfaceControlLight}"
+                                                  PressColorDark="{StaticResource SurfaceControlHoverDark}"
                                                   ScaleTarget="{x:Reference CardShell}"
                                                   PressScale="0.97" />
                 </Grid.Behaviors>
@@ -95,7 +98,7 @@
                        Text="{Binding CardTitleText}"
                        TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
                        FontFamily="OpenSansSemibold"
-                       Margin="{OnPlatform WinUI='10,13,12,13', Android='6,12,7,12', Default='10,13,12,13'}"
+                       Margin="{OnPlatform WinUI='10,13,30,13', Android='6,12,26,12', Default='10,13,30,13'}"
                        VerticalOptions="Center"
                        HorizontalOptions="Fill">
                     <Label.FontSize>
@@ -118,7 +121,41 @@
                     </Label.MaxLines>
                 </Label>
 
+                <!-- Favorite Toggle Star -->
+                <Grid x:Name="FavoriteButton"
+                      Grid.Column="0"
+                      Grid.ColumnSpan="2"
+                      WidthRequest="26"
+                      HeightRequest="26"
+                      HorizontalOptions="End"
+                      VerticalOptions="Start"
+                      Margin="0,2,2,0">
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnFavoriteTapped" />
+                    </Grid.GestureRecognizers>
+                    <Label x:Name="FavoriteIconLabel"
+                           Text="&#x2606;"
+                           FontSize="{OnPlatform WinUI='13', Android='12', Default='13'}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                           Opacity="0.45"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           InputTransparent="True" />
+                </Grid>
+
                 <!-- Active Playback Indicator Dot -->
+                <Label x:Name="DurationLabel"
+                       Grid.Column="0"
+                       Grid.ColumnSpan="2"
+                       FontFamily="OpenSansSemibold"
+                       FontSize="{OnPlatform WinUI='10.5', Android='9.5', Default='10.5'}"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                       IsVisible="False"
+                       Margin="{OnPlatform WinUI='0,0,18,5', Android='0,0,14,4', Default='0,0,18,5'}"
+                       HorizontalOptions="End"
+                       VerticalOptions="End"
+                       InputTransparent="True" />
+
                 <BoxView x:Name="PlayingDot"
                          Grid.Column="0"
                          Grid.ColumnSpan="2"
@@ -128,9 +165,21 @@
                          Color="{StaticResource PlayingGlowColor}"
                          IsVisible="False"
                          Opacity="0"
-                         Margin="{OnPlatform WinUI='0,6,6,0', Android='0,5,5,0', Default='0,6,6,0'}"
+                         Margin="{OnPlatform WinUI='0,0,6,7', Android='0,0,5,6', Default='0,0,6,7'}"
                          HorizontalOptions="End"
-                         VerticalOptions="Start"
+                         VerticalOptions="End"
+                         InputTransparent="True" />
+
+                <BoxView x:Name="PlaybackProgressBar"
+                         Grid.Column="0"
+                         Grid.ColumnSpan="2"
+                         HeightRequest="3"
+                         Color="{StaticResource PlayingGlowColor}"
+                         AnchorX="0"
+                         ScaleX="0"
+                         IsVisible="False"
+                         HorizontalOptions="Fill"
+                         VerticalOptions="End"
                          InputTransparent="True" />
             </Grid>
 
@@ -159,9 +208,12 @@
                             </OnPlatform>
                         </Grid.Column>
                         <Border.Behaviors>
-                            <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
-                                                          HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
-                                                          PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                            <helpers:PointerHoverBehavior NormalColorLight="{StaticResource SurfaceControlLight}"
+                                                          NormalColorDark="{StaticResource SurfaceControlDark}"
+                                                          HoverColorLight="{StaticResource SurfaceControlHoverLight}"
+                                                          HoverColorDark="{StaticResource SurfaceControlHoverDark}"
+                                                          PressColorLight="{StaticResource SurfaceControlPressLight}"
+                                                          PressColorDark="{StaticResource SurfaceControlPressDark}" />
                         </Border.Behaviors>
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Tapped="OnRenameTapped" />
@@ -186,9 +238,12 @@
                             </OnPlatform>
                         </Grid.Column>
                         <Border.Behaviors>
-                            <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlDark}}"
-                                                          HoverColor="{AppThemeBinding Light={StaticResource SurfaceControlHoverLight}, Dark={StaticResource SurfaceControlHoverDark}}"
-                                                          PressColor="{AppThemeBinding Light={StaticResource SurfaceControlPressLight}, Dark={StaticResource SurfaceControlPressDark}}" />
+                            <helpers:PointerHoverBehavior NormalColorLight="{StaticResource SurfaceControlLight}"
+                                                          NormalColorDark="{StaticResource SurfaceControlDark}"
+                                                          HoverColorLight="{StaticResource SurfaceControlHoverLight}"
+                                                          HoverColorDark="{StaticResource SurfaceControlHoverDark}"
+                                                          PressColorLight="{StaticResource SurfaceControlPressLight}"
+                                                          PressColorDark="{StaticResource SurfaceControlPressDark}" />
                         </Border.Behaviors>
                         <Border.GestureRecognizers>
                             <TapGestureRecognizer Tapped="OnSetVolumeTapped" />
@@ -223,7 +278,8 @@
                             </OnPlatform>
                         </Grid.Column>
                         <Border.Behaviors>
-                            <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource RemoveTintLight}, Dark={StaticResource RemoveTintDark}}"
+                            <helpers:PointerHoverBehavior NormalColorLight="{StaticResource RemoveTintLight}"
+                                                          NormalColorDark="{StaticResource RemoveTintDark}"
                                                           HoverColor="{StaticResource RemoveButtonHoverColor}"
                                                           PressColor="{StaticResource RemoveButtonPressColor}" />
                         </Border.Behaviors>

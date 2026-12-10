@@ -43,19 +43,34 @@ public class WindowsSoundImportService : ISoundImportService
 
   public async Task<SoundImportResult> ImportFromUrlAsync(
     string url,
+    string? outputDirectory = null,
     IProgress<SoundImportProgress>? progress = null,
     CancellationToken cancellationToken = default)
   {
+    string targetDir = string.IsNullOrWhiteSpace(outputDirectory)
+      ? _libraryService.SoundsDirectory
+      : outputDirectory;
+
+    if (!Directory.Exists(targetDir))
+    {
+      Directory.CreateDirectory(targetDir);
+    }
+
     if (!HasLocalDownloader)
     {
       return await CloudSoundImporter.ImportAsync(
         _apiService,
-        _libraryService.SoundsDirectory,
+        targetDir,
         url,
         progress,
         usedCloudFallback: true,
         cancellationToken);
     }
+
+    bool isStaging = !string.Equals(
+      Path.GetFullPath(targetDir),
+      Path.GetFullPath(_libraryService.SoundsDirectory),
+      StringComparison.OrdinalIgnoreCase);
 
     try
     {
@@ -63,7 +78,7 @@ public class WindowsSoundImportService : ISoundImportService
       {
         YoutubeDLPath = _ytDlpPath,
         FFmpegPath = _windowsToolsPath,
-        OutputFolder = _libraryService.SoundsDirectory,
+        OutputFolder = targetDir,
         OutputFileTemplate = "%(title)s.%(ext)s"
       };
 
@@ -78,23 +93,34 @@ public class WindowsSoundImportService : ISoundImportService
       }
 
       string newSoundName = SanitizeFileName(metaDataRes.Data.Title);
+      if (string.IsNullOrWhiteSpace(newSoundName))
+      {
+        newSoundName = "imported_sound";
+      }
+
       progress?.Report(new SoundImportProgress(0, "Checking existing sounds..."));
 
-      string expectedFilePath = Path.Combine(_libraryService.SoundsDirectory, $"{newSoundName}.mp3");
-      if (File.Exists(expectedFilePath))
+      string expectedFilePath = isStaging
+        ? AllocateUniquePath(targetDir, newSoundName, ".mp3")
+        : Path.Combine(targetDir, $"{newSoundName}.mp3");
+
+      if (!isStaging && File.Exists(expectedFilePath))
       {
         return new SoundImportResult(false, ErrorMessage: $"The sound {newSoundName} already exists", AlreadyExists: true);
       }
 
+      string targetBaseName = Path.GetFileNameWithoutExtension(expectedFilePath);
       progress?.Report(new SoundImportProgress(0, "Starting download..."));
-      string escapedOutputName = newSoundName.Replace("%", "%%");
+      string escapedOutputName = targetBaseName.Replace("%", "%%");
       OptionSet options = new()
       {
         ExtractAudio = true,
         AudioFormat = AudioConversionFormat.Mp3,
         AudioQuality = 0,
         NoPlaylist = true,
-        Output = Path.Combine(_libraryService.SoundsDirectory, $"{escapedOutputName}.%(ext)s")
+        FfmpegLocation = _windowsToolsPath,
+        Format = "bestaudio[acodec!=none]/best[acodec!=?none][vcodec^=h264]/best[acodec!=?none][vcodec^=avc]/best[acodec!=?none][vcodec!=?h265][vcodec!=?hevc]/best[acodec!=?none]/best",
+        Output = Path.Combine(targetDir, $"{escapedOutputName}.%(ext)s")
       };
 
       int lastReportedPercent = -1;
@@ -148,11 +174,33 @@ public class WindowsSoundImportService : ISoundImportService
 
       if (!res.Success)
       {
-        return new SoundImportResult(false, ErrorMessage: string.Join(Environment.NewLine, res.ErrorOutput));
+        string errorText = string.Join(Environment.NewLine, res.ErrorOutput);
+        if (isStaging)
+        {
+          CleanupFailedStagingFiles(targetDir, targetBaseName);
+        }
+
+        if (errorText.Contains("ffprobe", StringComparison.OrdinalIgnoreCase) ||
+            errorText.Contains("audio codec", StringComparison.OrdinalIgnoreCase))
+        {
+          SoundImportResult cloudResult = await CloudSoundImporter.ImportAsync(
+            _apiService,
+            targetDir,
+            url,
+            progress,
+            usedCloudFallback: true,
+            cancellationToken);
+          if (cloudResult.Success)
+          {
+            return cloudResult;
+          }
+        }
+
+        return new SoundImportResult(false, ErrorMessage: errorText);
       }
 
       progress?.Report(new SoundImportProgress(1, "Locating File..."));
-      string? downloadedFilePath = ResolveDownloadedFilePath(expectedFilePath, res.Data, _libraryService.SoundsDirectory);
+      string? downloadedFilePath = ResolveDownloadedFilePath(expectedFilePath, res.Data, targetDir);
       if (downloadedFilePath == null)
       {
         return new SoundImportResult(false, ErrorMessage: "Could not find downloaded file at expected path.");
@@ -166,7 +214,43 @@ public class WindowsSoundImportService : ISoundImportService
     }
   }
 
-  private static string? ResolveDownloadedFilePath(string expectedFilePath, string? outputData, string soundsDirectory)
+  private static void CleanupFailedStagingFiles(string directory, string baseName)
+  {
+    try
+    {
+      if (!Directory.Exists(directory) || string.IsNullOrWhiteSpace(baseName))
+      {
+        return;
+      }
+
+      foreach (string file in Directory.EnumerateFiles(directory, $"{baseName}.*"))
+      {
+        try
+        {
+          File.Delete(file);
+        }
+        catch
+        {
+        }
+      }
+    }
+    catch
+    {
+    }
+  }
+
+  private static string AllocateUniquePath(string directory, string baseName, string extension)
+  {
+    string candidate = Path.Combine(directory, baseName + extension);
+    int suffix = 2;
+    while (File.Exists(candidate))
+    {
+      candidate = Path.Combine(directory, $"{baseName} ({suffix++}){extension}");
+    }
+    return candidate;
+  }
+
+  private static string? ResolveDownloadedFilePath(string expectedFilePath, string? outputData, string directory)
   {
     if (File.Exists(expectedFilePath))
     {
@@ -183,7 +267,7 @@ public class WindowsSoundImportService : ISoundImportService
       string fileName = Path.GetFileName(outputData);
       if (!string.IsNullOrEmpty(fileName))
       {
-        string candidatePath = Path.Combine(soundsDirectory, fileName);
+        string candidatePath = Path.Combine(directory, fileName);
         if (File.Exists(candidatePath))
         {
           return candidatePath;
@@ -209,7 +293,6 @@ public class WindowsSoundImportService : ISoundImportService
       });
     }
 
-    cleaned = cleaned.Trim().TrimEnd('.');
-    return string.IsNullOrWhiteSpace(cleaned) ? "imported_sound" : cleaned;
+    return cleaned.TrimEnd('.');
   }
 }

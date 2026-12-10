@@ -14,11 +14,13 @@ public partial class MainViewModel : ObservableObject
   private readonly ISettingsStore _settingsStore;
   private readonly ISoundLibraryService _libraryService;
   private readonly IAudioPlaybackService _audioPlayback;
+  private readonly IAudioTrimService _trimService;
   private readonly ISoundImportService _soundImportService;
   private readonly IBackupService _backupService;
   private readonly IRemoteControlService _remoteControl;
   private readonly IHotkeyService _hotkeyService;
   private readonly IAutoStartService _autoStartService;
+  private readonly IDialogService _dialogService;
   private readonly Updater _updater;
 
   private bool _suppressSideEffects;
@@ -26,11 +28,14 @@ public partial class MainViewModel : ObservableObject
   private string _ipConfig = string.Empty;
   private string _pendingBindKey = string.Empty;
   private TaskCompletionSource? _stopPressed;
+  private CancellationTokenSource? _savePlaybackSettingsCts;
 
-  private volatile Dictionary<string, SoundItem> _hotkeyMap = new(StringComparer.Ordinal);
+  private volatile Dictionary<string, List<SoundItem>> _hotkeyMap = new(StringComparer.OrdinalIgnoreCase);
   private volatile Dictionary<string, SoundItem> _soundsByPath = new(StringComparer.OrdinalIgnoreCase);
   private volatile string? _activeStopBinding;
   private readonly List<SoundItem> _allSounds = [];
+  private readonly Dictionary<string, (TimeSpan Duration, long StartTicks)> _activeRemotePlaybacks = new(StringComparer.OrdinalIgnoreCase);
+  private volatile List<RemoteSoundDto> _shareableSoundsSnapshot = [];
   private bool _suppressSearchFilter;
 
   public BatchObservableCollection<AudioOutputDevice> OutputDevices { get; } = [];
@@ -59,6 +64,27 @@ public partial class MainViewModel : ObservableObject
 
   [ObservableProperty]
   private bool _autoStart;
+
+  [ObservableProperty]
+  [NotifyPropertyChangedFor(nameof(MasterVolumeText))]
+  private double _masterVolume = 100;
+
+  public int MasterVolumeInt => Math.Clamp((int)Math.Round(MasterVolume), 0, 100);
+
+  public string MasterVolumeText => SoundItem.GetVolumeLabel(MasterVolumeInt);
+
+  [ObservableProperty]
+  private bool _cutPreviousOnPlay;
+
+  [ObservableProperty]
+  [NotifyPropertyChangedFor(nameof(IsSystemTheme))]
+  [NotifyPropertyChangedFor(nameof(IsDarkTheme))]
+  [NotifyPropertyChangedFor(nameof(IsLightTheme))]
+  private string _selectedTheme = "System";
+
+  public bool IsSystemTheme => string.Equals(SelectedTheme, "System", StringComparison.Ordinal);
+  public bool IsDarkTheme => string.Equals(SelectedTheme, "Dark", StringComparison.Ordinal);
+  public bool IsLightTheme => string.Equals(SelectedTheme, "Light", StringComparison.Ordinal);
 
   [ObservableProperty]
   private bool _serverStart;
@@ -96,7 +122,10 @@ public partial class MainViewModel : ObservableObject
   [NotifyPropertyChangedFor(nameof(HasStopBinding))]
   private bool _isBindingStopKey;
 
-  public string StopBindLabelText => IsBindingStopKey ? "Press Key..." : (StopBinding ?? "Bind Key");
+  public string StopBindLabelText =>
+    IsBindingStopKey
+      ? "Press Key..."
+      : (!string.IsNullOrEmpty(StopBinding) ? HotkeyHelper.FormatDisplay(StopBinding) : "Bind Key");
 
   public bool HasStopBinding => ShowKeyBindings && !string.IsNullOrEmpty(StopBinding) && !IsBindingStopKey;
 
@@ -110,6 +139,7 @@ public partial class MainViewModel : ObservableObject
 
   public ISettingsStore SettingsStore => _settingsStore;
   public IBackupService BackupService => _backupService;
+  public IAudioTrimService TrimService => _trimService;
 
   public event EventHandler<SoundItem>? RenameRequested;
   public event EventHandler<SoundItem>? VolumeRequested;
@@ -120,26 +150,32 @@ public partial class MainViewModel : ObservableObject
   public event EventHandler<DownloadFinishedEventArgs>? UpdateDownloadFinished;
   public event EventHandler? UpdateDownloadFailed;
   public event EventHandler<(string Title, string Message)>? ErrorOccurred;
+  public event EventHandler<string>? RemoteInfoMessage;
+  public event EventHandler<int>? ServerFirewallGuideRequested;
 
   public MainViewModel(
     ISettingsStore settingsStore,
     ISoundLibraryService libraryService,
     IAudioPlaybackService audioPlayback,
+    IAudioTrimService trimService,
     ISoundImportService soundImportService,
     IBackupService backupService,
     IRemoteControlService remoteControl,
     IHotkeyService hotkeyService,
     IAutoStartService autoStartService,
+    IDialogService dialogService,
     Updater updater)
   {
     _settingsStore = settingsStore;
     _libraryService = libraryService;
     _audioPlayback = audioPlayback;
+    _trimService = trimService;
     _soundImportService = soundImportService;
     _backupService = backupService;
     _remoteControl = remoteControl;
     _hotkeyService = hotkeyService;
     _autoStartService = autoStartService;
+    _dialogService = dialogService;
     _updater = updater;
 
     VersionText = Assembly.GetExecutingAssembly()
@@ -153,6 +189,12 @@ public partial class MainViewModel : ObservableObject
 
     _hotkeyService.GlobalKeyPressed += OnGlobalKeyPressed;
     _hotkeyService.CapturedKeyPressed += OnCapturedKeyPressed;
+
+    _remoteControl.RemoteLibraryUpdated += OnRemoteLibraryUpdated;
+    _remoteControl.RemotePlaybackStarted += OnRemotePlaybackStarted;
+    _remoteControl.RemotePlaybackEnded += OnRemotePlaybackEnded;
+    _remoteControl.RemotePlaybackStoppedAll += OnRemotePlaybackStoppedAll;
+    _remoteControl.RemoteDisconnected += OnRemoteDisconnected;
   }
 
   public void Initialize() => _ = InitializeAsync();
@@ -192,6 +234,10 @@ public partial class MainViewModel : ObservableObject
       try
       {
         AutoStart = data.AutoStart;
+        MasterVolume = Math.Clamp(data.NetConfig.MasterVolume, 0, 100);
+        CutPreviousOnPlay = data.NetConfig.CutPreviousOnPlay;
+        SelectedTheme = NormalizeTheme(data.NetConfig.Theme);
+        _audioPlayback.MasterVolume = MasterVolumeInt;
 
         if (isServer)
         {
@@ -292,21 +338,29 @@ public partial class MainViewModel : ObservableObject
       _port = data.NetConfig.Port;
       _ipConfig = data.IpConfig;
 
-      if (isServer)
+      _suppressSideEffects = true;
+      try
       {
-        _suppressSideEffects = true;
-        try
+        MasterVolume = Math.Clamp(data.NetConfig.MasterVolume, 0, 100);
+        CutPreviousOnPlay = data.NetConfig.CutPreviousOnPlay;
+        SelectedTheme = NormalizeTheme(data.NetConfig.Theme);
+        _audioPlayback.MasterVolume = MasterVolumeInt;
+
+        if (isServer)
         {
           ServerStart = data.NetConfig.ServerStarted;
           OutputDevices.ReplaceAll(data.Devices);
           SelectedOutputDevice = data.SelectedDevice;
           _audioPlayback.SelectedDeviceNumber = data.SelectedDevice?.DeviceNumber ?? -1;
         }
-        finally
-        {
-          _suppressSideEffects = false;
-        }
+      }
+      finally
+      {
+        _suppressSideEffects = false;
+      }
 
+      if (isServer)
+      {
         OnPropertyChanged(nameof(SelectedOutputDevice));
         _ = ApplyServerStateAsync(data.NetConfig.ServerStarted, persist: false, skipSettingsReload: true);
       }
@@ -359,23 +413,8 @@ public partial class MainViewModel : ObservableObject
 
   public async Task LoadRemoteSoundsAsync()
   {
-    List<string>? files = await _remoteControl.GetRemoteSoundsAsync();
-    List<SoundItem> items = files is { Count: > 0 } ? new List<SoundItem>(files.Count) : [];
-
-    if (files is { Count: > 0 })
-    {
-      foreach (string filePath in files)
-      {
-        string normalized = filePath.Replace('\\', '/');
-        items.Add(new SoundItem
-        {
-          FilePath = filePath,
-          FileName = Path.GetFileName(normalized),
-          DisplayName = Path.GetFileNameWithoutExtension(normalized),
-          IsRemote = true
-        });
-      }
-    }
+    List<RemoteSoundDto>? files = await _remoteControl.GetRemoteSoundsAsync();
+    List<SoundItem> items = BuildRemoteSoundItems(files);
 
     await MainThread.InvokeOnMainThreadAsync(() =>
     {
@@ -383,6 +422,46 @@ public partial class MainViewModel : ObservableObject
       StopBinding = null;
       SetAllSounds(items);
     });
+  }
+
+  private List<SoundItem> BuildRemoteSoundItems(IReadOnlyList<RemoteSoundDto>? files)
+  {
+    if (files == null || files.Count == 0)
+    {
+      return [];
+    }
+
+    List<SoundItem> items = new(files.Count);
+    long now = Environment.TickCount64;
+    foreach (RemoteSoundDto dto in files)
+    {
+      string normalized = dto.Path.Replace('\\', '/');
+      string display = !string.IsNullOrWhiteSpace(dto.DisplayName)
+        ? dto.DisplayName
+        : Path.GetFileNameWithoutExtension(normalized);
+
+      SoundItem item = new()
+      {
+        FilePath = dto.Path,
+        FileName = Path.GetFileName(normalized),
+        DisplayName = display,
+        IsFavorite = dto.IsFavorite,
+        IsRemote = true
+      };
+
+      if (_activeRemotePlaybacks.TryGetValue(dto.Path, out (TimeSpan Duration, long StartTicks) active))
+      {
+        TimeSpan elapsed = TimeSpan.FromMilliseconds(Math.Max(0, now - active.StartTicks));
+        if (active.Duration <= TimeSpan.Zero || elapsed < active.Duration)
+        {
+          item.BeginRemotePlayback(active.Duration, elapsed);
+        }
+      }
+
+      items.Add(item);
+    }
+
+    return items;
   }
 
   public SoundItem AddLocalSound(string sourceFilePath)
@@ -408,13 +487,58 @@ public partial class MainViewModel : ObservableObject
       }
 
       _allSounds.Add(item);
-      if (MatchesSearchFilter(item))
-      {
-        Sounds.Add(item);
-      }
-      UpdateEmptyState();
+      SortSounds(_allSounds);
+      ApplySoundFilter();
       RebuildIndexesAndSyncHook();
+      BroadcastServerLibrary();
     });
+    return item;
+  }
+
+  public async Task<SoundItem?> AddLocalSoundWithTrimAsync(
+    string sourceFilePath,
+    AudioTrimRange? trim = null,
+    string? preferredBaseName = null,
+    CancellationToken cancellationToken = default)
+  {
+    string destinationPath = await Task.Run(async () =>
+    {
+      if (trim is { HasTrim: true } || !string.IsNullOrWhiteSpace(preferredBaseName))
+      {
+        return await _trimService.TrimToDirectoryAsync(
+          sourceFilePath,
+          _libraryService.SoundsDirectory,
+          trim,
+          preferredBaseName,
+          cancellationToken);
+      }
+
+      return _libraryService.AddSoundFile(sourceFilePath);
+    }, cancellationToken);
+
+    SoundItem item = new()
+    {
+      FilePath = destinationPath,
+      FileName = Path.GetFileName(destinationPath),
+      DisplayName = Path.GetFileNameWithoutExtension(destinationPath),
+      Volume = 100
+    };
+
+    await MainThread.InvokeOnMainThreadAsync(() =>
+    {
+      if (_soundsByPath.TryGetValue(destinationPath, out SoundItem? existing))
+      {
+        item = existing;
+        return;
+      }
+
+      _allSounds.Add(item);
+      SortSounds(_allSounds);
+      ApplySoundFilter();
+      RebuildIndexesAndSyncHook();
+      BroadcastServerLibrary();
+    });
+
     return item;
   }
 
@@ -459,25 +583,24 @@ public partial class MainViewModel : ObservableObject
           Volume = 100
         };
         _allSounds.Add(item);
-        if (MatchesSearchFilter(item))
-        {
-          Sounds.Add(item);
-        }
         addedItems.Add(item);
       }
 
       if (addedItems.Count > 0)
       {
-        UpdateEmptyState();
+        SortSounds(_allSounds);
+        ApplySoundFilter();
         RebuildIndexesAndSyncHook();
+        BroadcastServerLibrary();
       }
     });
 
     return addedItems;
   }
 
-  public async Task<SoundImportResult> ImportSoundFromUrlAsync(string url)
+  public async Task<SoundImportResult> ImportUrlToStagingAsync(string url)
   {
+    string stagingDir = Path.Combine(FileSystem.CacheDirectory, "import_staging");
     IsDownloading = true;
     DownloadProgress = 0;
     DownloadStatus = "Initializing...";
@@ -490,30 +613,7 @@ public partial class MainViewModel : ObservableObject
 
     try
     {
-      SoundImportResult result = await _soundImportService.ImportFromUrlAsync(url, progress);
-      if (result.Success && !string.IsNullOrEmpty(result.FilePath))
-      {
-        await MainThread.InvokeOnMainThreadAsync(() =>
-        {
-          DownloadStatus = "Adding button...";
-          SoundItem item = new()
-          {
-            FilePath = result.FilePath,
-            FileName = Path.GetFileName(result.FilePath),
-            DisplayName = Path.GetFileNameWithoutExtension(result.FilePath),
-            Volume = 100
-          };
-          _allSounds.Add(item);
-          if (MatchesSearchFilter(item))
-          {
-            Sounds.Add(item);
-          }
-          UpdateEmptyState();
-          RebuildIndexesAndSyncHook();
-        });
-      }
-
-      return result;
+      return await _soundImportService.ImportFromUrlAsync(url, stagingDir, progress);
     }
     finally
     {
@@ -521,26 +621,23 @@ public partial class MainViewModel : ObservableObject
     }
   }
 
-  public void RenameSound(SoundItem item, string newName)
+  public async Task RenameSoundAsync(SoundItem item, string newName)
   {
+    if (item.IsPlaying)
+    {
+      item.ResetLocalPlayback();
+      await _audioPlayback.StopFileAsync(item.FilePath);
+    }
+
     string newPath = _libraryService.RenameSoundFile(item.FilePath, newName);
     item.FilePath = newPath;
     item.FileName = Path.GetFileName(newPath);
     item.DisplayName = Path.GetFileNameWithoutExtension(newPath);
-    if (MatchesSearchFilter(item))
-    {
-      if (!Sounds.Contains(item))
-      {
-        Sounds.Add(item);
-      }
-    }
-    else
-    {
-      Sounds.Remove(item);
-    }
-    UpdateEmptyState();
+    SortSounds(_allSounds);
+    ApplySoundFilter();
     SaveAllBindings();
     RebuildIndexesAndSyncHook();
+    BroadcastServerLibrary();
   }
 
   public void SetSoundVolume(SoundItem item, int volume)
@@ -549,19 +646,68 @@ public partial class MainViewModel : ObservableObject
     SaveAllBindings();
   }
 
+  [RelayCommand]
+  public void ToggleFavorite(SoundItem? item)
+  {
+    if (item == null || item.IsRemote)
+    {
+      return;
+    }
+
+    item.IsFavorite = !item.IsFavorite;
+    SaveAllBindings();
+    SortSounds(_allSounds);
+    ApplySoundFilter();
+    UpdateShareableSoundsSnapshot();
+    BroadcastServerLibrary();
+  }
+
   public void RemoveSound(SoundItem item)
   {
+    if (string.Equals(_pendingBindKey, item.FilePath, StringComparison.OrdinalIgnoreCase))
+    {
+      _pendingBindKey = string.Empty;
+      _hotkeyService.CancelKeyCapture();
+      item.IsBindingKey = false;
+    }
+
+    item.ResetLocalPlayback();
     _allSounds.Remove(item);
     Sounds.Remove(item);
     UpdateEmptyState();
     RebuildIndexesAndSyncHook();
+    SaveAllBindings();
+    BroadcastServerLibrary();
 
-    if (_remoteControl.IsServerSupported)
+    _ = StopAndDeleteFileAsync(item.FilePath);
+  }
+
+  private async Task StopAndDeleteFileAsync(string filePath)
+  {
+    try
     {
-      SaveAllBindings();
+      await _audioPlayback.StopFileAsync(filePath).ConfigureAwait(false);
+      await Task.Run(async () =>
+      {
+        const int maxAttempts = 6;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+          try
+          {
+            _libraryService.DeleteSoundFile(filePath);
+            return;
+          }
+          catch (IOException) when (attempt < maxAttempts)
+          {
+            await Task.Delay(60 * attempt).ConfigureAwait(false);
+          }
+        }
+      }).ConfigureAwait(false);
     }
-
-    _libraryService.DeleteSoundFile(item.FilePath);
+    catch (Exception ex)
+    {
+      ErrorOccurred?.Invoke(this, ("Delete Error", ex.Message));
+    }
   }
 
   [RelayCommand]
@@ -674,12 +820,41 @@ public partial class MainViewModel : ObservableObject
     }
   }
 
-  public void StopPlayback() => _audioPlayback.StopAll();
+  public void StopPlayback()
+  {
+    _audioPlayback.StopAll();
+    foreach (SoundItem sound in _allSounds)
+    {
+      if (sound.IsPlaying)
+      {
+        sound.ResetLocalPlayback();
+      }
+    }
+
+    if (_remoteControl.IsServerSupported && ServerStart)
+    {
+      _remoteControl.BroadcastStopAll();
+    }
+  }
 
   public void ReportError(string title, string message) => ErrorOccurred?.Invoke(this, (title, message));
 
   public void BeginKeyBinding(string soundKey)
   {
+    if (string.Equals(_pendingBindKey, soundKey, StringComparison.OrdinalIgnoreCase))
+    {
+      _pendingBindKey = string.Empty;
+      _hotkeyService.CancelKeyCapture();
+      IsBindingStopKey = false;
+      foreach (SoundItem sound in _allSounds)
+      {
+        sound.IsBindingKey = false;
+      }
+
+      RebuildIndexesAndSyncHook();
+      return;
+    }
+
     IsBindingStopKey = string.Equals(soundKey, "stop", StringComparison.OrdinalIgnoreCase);
     foreach (SoundItem sound in _allSounds)
     {
@@ -701,12 +876,13 @@ public partial class MainViewModel : ObservableObject
 
     foreach (SoundItem sound in _allSounds)
     {
-      if (sound.Binding != null || sound.Volume != 100)
+      if (sound.Binding != null || sound.Volume != 100 || sound.IsFavorite)
       {
         entries[_settingsStore.NormalizeSoundKey(sound.FilePath)] = new SoundBindingEntry
         {
           Binding = sound.Binding,
-          Volume = sound.Volume
+          Volume = sound.Volume,
+          IsFavorite = sound.IsFavorite
         };
       }
     }
@@ -732,12 +908,25 @@ public partial class MainViewModel : ObservableObject
     return _ipConfig;
   }
 
-  public async Task<bool> ConnectRemoteAsync(string serverIp)
+  public async Task<bool> ConnectRemoteAsync(string serverIp, int? portOverride = null)
   {
+    _activeRemotePlaybacks.Clear();
+    if (portOverride is > 0 and <= 65535)
+    {
+      _port = portOverride.Value;
+    }
+    else
+    {
+      RefreshPortFromSettings();
+    }
+
     RemoteButtonText = "Connecting...";
     bool isConnected = await _remoteControl.ConnectClientAsync(serverIp, _port);
     if (isConnected)
     {
+      _suppressSideEffects = true;
+      ClientToggle = true;
+      _suppressSideEffects = false;
       RemoteButtonText = "Stop Remote";
       await LoadRemoteSoundsAsync();
       return true;
@@ -748,9 +937,44 @@ public partial class MainViewModel : ObservableObject
     ClientToggle = false;
     _suppressSideEffects = false;
 
-    await Task.Delay(5000);
-    RemoteButtonText = "Start Remote";
+    _ = ResetRemoteButtonTextAfterDelayAsync();
     return false;
+  }
+
+  private async Task ResetRemoteButtonTextAfterDelayAsync()
+  {
+    await Task.Delay(5000);
+    if (!ClientToggle && RemoteButtonText is "Connection failed" or "Server not found")
+    {
+      RemoteButtonText = "Start Remote";
+    }
+  }
+
+  public Task<IReadOnlyList<DiscoveredServer>> DiscoverRemoteServersAsync(CancellationToken cancellationToken = default)
+  {
+    RefreshPortFromSettings();
+    return _remoteControl.DiscoverServersAsync(_port, _ipConfig, cancellationToken);
+  }
+
+  public void SaveRemoteEndpoint(string ipAddress, int port)
+  {
+    AppConfig latest = _settingsStore.LoadNetSettings();
+    latest.IpAddress = ipAddress.Trim();
+    if (port is > 0 and <= 65535)
+    {
+      latest.Port = port;
+      _port = port;
+    }
+
+    _ipConfig = latest.IpAddress;
+    _settingsStore.SaveNetSettings(latest);
+  }
+
+  public (string HostName, string IpAddress, int Port, string PairingUri) GetServerPairingInfo()
+  {
+    string ip = _remoteControl.GetLocalIpAddress();
+    int effectivePort = _port > 0 ? _port : 5000;
+    return (Environment.MachineName, ip, effectivePort, RemotePairingHelper.BuildPairingUri(ip, effectivePort));
   }
 
   public async Task HandleMissingRemoteIpAsync()
@@ -760,12 +984,12 @@ public partial class MainViewModel : ObservableObject
     ClientToggle = false;
     _suppressSideEffects = false;
 
-    await Task.Delay(5000);
-    RemoteButtonText = "Start Remote";
+    await ResetRemoteButtonTextAfterDelayAsync();
   }
 
   public void DisconnectRemote()
   {
+    _activeRemotePlaybacks.Clear();
     _remoteControl.DisconnectClient();
     _suppressSideEffects = true;
     ClientToggle = false;
@@ -824,6 +1048,90 @@ public partial class MainViewModel : ObservableObject
     }
   }
 
+  partial void OnMasterVolumeChanged(double value)
+  {
+    _audioPlayback.MasterVolume = MasterVolumeInt;
+    if (!_suppressSideEffects)
+    {
+      ScheduleSavePlaybackSettings();
+    }
+  }
+
+  partial void OnCutPreviousOnPlayChanged(bool value)
+  {
+    if (!_suppressSideEffects)
+    {
+      SavePlaybackSettings();
+    }
+  }
+
+  private void ScheduleSavePlaybackSettings()
+  {
+    _savePlaybackSettingsCts?.Cancel();
+    _savePlaybackSettingsCts?.Dispose();
+    CancellationTokenSource cts = new();
+    _savePlaybackSettingsCts = cts;
+    _ = SavePlaybackSettingsDebouncedAsync(cts.Token);
+  }
+
+  private async Task SavePlaybackSettingsDebouncedAsync(CancellationToken token)
+  {
+    try
+    {
+      await Task.Delay(250, token);
+      SavePlaybackSettings();
+    }
+    catch (OperationCanceledException)
+    {
+    }
+  }
+
+  public void SavePlaybackSettings()
+  {
+    _savePlaybackSettingsCts?.Cancel();
+    AppConfig latest = _settingsStore.LoadNetSettings();
+    latest.MasterVolume = MasterVolumeInt;
+    latest.CutPreviousOnPlay = CutPreviousOnPlay;
+    _settingsStore.SaveNetSettings(latest);
+  }
+
+  partial void OnSelectedThemeChanged(string value)
+  {
+    ApplyThemeToApplication(value);
+  }
+
+  [RelayCommand]
+  public void SetTheme(string? theme)
+  {
+    string normalized = NormalizeTheme(theme);
+    SelectedTheme = normalized;
+
+    if (!_suppressSideEffects)
+    {
+      AppConfig latest = _settingsStore.LoadNetSettings();
+      latest.Theme = normalized;
+      _settingsStore.SaveNetSettings(latest);
+    }
+  }
+
+  private static string NormalizeTheme(string? theme) =>
+    theme is "Light" or "Dark" or "System" ? theme : "System";
+
+  private static void ApplyThemeToApplication(string theme)
+  {
+    if (Application.Current == null)
+    {
+      return;
+    }
+
+    Application.Current.UserAppTheme = theme switch
+    {
+      "Light" => AppTheme.Light,
+      "Dark" => AppTheme.Dark,
+      _ => AppTheme.Unspecified
+    };
+  }
+
   partial void OnServerStartChanged(bool value)
   {
     if (_suppressSideEffects || !_remoteControl.IsServerSupported) return;
@@ -851,6 +1159,7 @@ public partial class MainViewModel : ObservableObject
         DisplayName = Path.GetFileNameWithoutExtension(filePath),
         Binding = hotkeySupported ? entry?.Binding : null,
         Volume = entry?.Volume ?? 100,
+        IsFavorite = entry?.IsFavorite ?? false,
         IsRemote = false
       });
     }
@@ -868,10 +1177,31 @@ public partial class MainViewModel : ObservableObject
     ApplySoundFilter();
   }
 
+  private static readonly IComparer<SoundItem> SoundSortComparer = Comparer<SoundItem>.Create(static (a, b) =>
+  {
+    if (ReferenceEquals(a, b)) return 0;
+    if (a is null) return -1;
+    if (b is null) return 1;
+
+    int favoriteCompare = b.IsFavorite.CompareTo(a.IsFavorite);
+    if (favoriteCompare != 0)
+    {
+      return favoriteCompare;
+    }
+
+    int displayCompare = StringComparer.OrdinalIgnoreCase.Compare(a.DisplayName, b.DisplayName);
+    return displayCompare != 0
+      ? displayCompare
+      : StringComparer.OrdinalIgnoreCase.Compare(a.FileName, b.FileName);
+  });
+
+  private static void SortSounds(List<SoundItem> items) => items.Sort(SoundSortComparer);
+
   private void SetAllSounds(IEnumerable<SoundItem> items)
   {
     _allSounds.Clear();
     _allSounds.AddRange(items);
+    SortSounds(_allSounds);
 
     _suppressSearchFilter = true;
     try
@@ -943,7 +1273,7 @@ public partial class MainViewModel : ObservableObject
 
   private void RebuildIndexesAndSyncHook()
   {
-    Dictionary<string, SoundItem> hotkeyMap = new(StringComparer.Ordinal);
+    Dictionary<string, List<SoundItem>> hotkeyMap = new(StringComparer.OrdinalIgnoreCase);
     Dictionary<string, SoundItem> soundsByPath = new(_allSounds.Count, StringComparer.OrdinalIgnoreCase);
 
     foreach (SoundItem sound in _allSounds)
@@ -955,13 +1285,26 @@ public partial class MainViewModel : ObservableObject
 
       if (!sound.IsRemote && !string.IsNullOrEmpty(sound.Binding))
       {
-        hotkeyMap.TryAdd(sound.Binding, sound);
+        string normalizedBinding = HotkeyHelper.NormalizeBinding(sound.Binding);
+        if (!string.IsNullOrEmpty(normalizedBinding))
+        {
+          if (!hotkeyMap.TryGetValue(normalizedBinding, out List<SoundItem>? list))
+          {
+            list = [];
+            hotkeyMap[normalizedBinding] = list;
+          }
+          list.Add(sound);
+        }
       }
     }
 
     _hotkeyMap = hotkeyMap;
     _soundsByPath = soundsByPath;
-    _activeStopBinding = StopBinding;
+    _activeStopBinding = !string.IsNullOrEmpty(StopBinding)
+      ? HotkeyHelper.NormalizeBinding(StopBinding)
+      : null;
+
+    UpdateShareableSoundsSnapshot();
 
     if (!_hotkeyService.IsSupported)
     {
@@ -978,13 +1321,122 @@ public partial class MainViewModel : ObservableObject
     }
   }
 
-  private Task PlayLocalSoundAsync(SoundItem item)
+  private void UpdateShareableSoundsSnapshot()
   {
+    if (!_remoteControl.IsServerSupported)
+    {
+      return;
+    }
+
+    List<RemoteSoundDto> snapshot = new(_allSounds.Count);
+    foreach (SoundItem sound in _allSounds)
+    {
+      if (!sound.IsRemote && !string.IsNullOrEmpty(sound.FilePath))
+      {
+        snapshot.Add(new RemoteSoundDto
+        {
+          Path = sound.FilePath,
+          DisplayName = sound.DisplayName,
+          IsFavorite = sound.IsFavorite
+        });
+      }
+    }
+
+    _shareableSoundsSnapshot = snapshot;
+  }
+
+  private List<RemoteSoundDto> GetShareableRemoteSounds() => _shareableSoundsSnapshot;
+
+  private List<RemotePlaybackEntry> GetActiveLocalPlaybackEntries()
+  {
+    List<RemotePlaybackEntry> ReadEntries()
+    {
+      List<RemotePlaybackEntry> entries = [];
+      long now = Environment.TickCount64;
+      foreach (SoundItem sound in _allSounds)
+      {
+        if (!sound.IsRemote &&
+            sound.IsPlaying &&
+            sound.ActivePlaybackDuration > TimeSpan.Zero &&
+            sound.ActivePlaybackStartTicks > 0)
+        {
+          long durationMs = Math.Max(0, (long)sound.ActivePlaybackDuration.TotalMilliseconds);
+          long elapsedMs = Math.Max(0, now - sound.ActivePlaybackStartTicks);
+          if (elapsedMs < durationMs)
+          {
+            entries.Add(new RemotePlaybackEntry
+            {
+              Path = sound.FilePath,
+              DurationMs = durationMs,
+              ElapsedMs = elapsedMs
+            });
+          }
+        }
+      }
+      return entries;
+    }
+
+    if (MainThread.IsMainThread)
+    {
+      return ReadEntries();
+    }
+
+    try
+    {
+      return MainThread.InvokeOnMainThreadAsync(ReadEntries).GetAwaiter().GetResult();
+    }
+    catch
+    {
+      return [];
+    }
+  }
+
+  private void BroadcastServerLibrary()
+  {
+    if (_remoteControl.IsServerSupported && ServerStart && !IsRemoteConnected)
+    {
+      _remoteControl.BroadcastLibraryUpdated(GetShareableRemoteSounds());
+    }
+  }
+
+  private Task PlayLocalSoundAsync(SoundItem item, bool skipCutPrevious = false)
+  {
+    if (CutPreviousOnPlay && !skipCutPrevious)
+    {
+      StopPlayback();
+    }
+
+    bool started = false;
     return _audioPlayback.PlayAsync(
       item.FilePath,
       item.Volume,
-      onStarted: () => MainThread.BeginInvokeOnMainThread(() => item.IsPlaying = true),
-      onEnded: () => MainThread.BeginInvokeOnMainThread(() => item.IsPlaying = false),
+      onStarted: duration =>
+      {
+        started = true;
+        MainThread.BeginInvokeOnMainThread(() =>
+        {
+          item.BeginLocalPlayback(duration);
+          if (_remoteControl.IsServerSupported && ServerStart)
+          {
+            _remoteControl.BroadcastPlaybackStarted(item.FilePath, duration);
+          }
+        });
+      },
+      onEnded: () =>
+      {
+        if (started)
+        {
+          MainThread.BeginInvokeOnMainThread(() =>
+          {
+            bool wasPlaying = item.IsPlaying;
+            item.EndLocalPlayback();
+            if (wasPlaying && !item.IsPlaying && _remoteControl.IsServerSupported && ServerStart)
+            {
+              _remoteControl.BroadcastPlaybackEnded(item.FilePath);
+            }
+          });
+        }
+      },
       onError: message => ErrorOccurred?.Invoke(this, ("Error", message)));
   }
 
@@ -993,6 +1445,11 @@ public partial class MainViewModel : ObservableObject
     if (_soundsByPath.TryGetValue(filePath, out SoundItem? item))
     {
       return PlayLocalSoundAsync(item);
+    }
+
+    if (CutPreviousOnPlay)
+    {
+      StopPlayback();
     }
 
     return _audioPlayback.PlayAsync(
@@ -1006,12 +1463,17 @@ public partial class MainViewModel : ObservableObject
     bool success = await _remoteControl.SendRemoteCommandAsync(item.FilePath);
     if (!success) return;
 
+    if (_remoteControl.IsLiveSyncActive)
+    {
+      return;
+    }
+
     using CancellationTokenSource delayCts = new();
     try
     {
       _stopPressed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
       Task stopTask = _stopPressed.Task;
-      Task timeout = Task.Delay(5000, delayCts.Token);
+      Task timeout = Task.Delay(2500, delayCts.Token);
       MainThread.BeginInvokeOnMainThread(() => item.IsPlayingRemote = true);
       await Task.WhenAny(stopTask, timeout);
       await delayCts.CancelAsync();
@@ -1020,6 +1482,101 @@ public partial class MainViewModel : ObservableObject
     {
       MainThread.BeginInvokeOnMainThread(() => item.IsPlayingRemote = false);
     }
+  }
+
+  private void OnRemoteLibraryUpdated(object? sender, IReadOnlyList<RemoteSoundDto> sounds)
+  {
+    MainThread.BeginInvokeOnMainThread(() =>
+    {
+      if (!IsRemoteConnected)
+      {
+        return;
+      }
+
+      List<SoundItem> items = BuildRemoteSoundItems(sounds);
+      _allSounds.Clear();
+      _allSounds.AddRange(items);
+      SortSounds(_allSounds);
+      ApplySoundFilter();
+      RebuildIndexesAndSyncHook();
+    });
+  }
+
+  private void OnRemotePlaybackStarted(object? sender, (string Path, TimeSpan Duration, TimeSpan Elapsed) e)
+  {
+    MainThread.BeginInvokeOnMainThread(() =>
+    {
+      if (!IsRemoteConnected)
+      {
+        return;
+      }
+
+      long startTicks = Environment.TickCount64 - (long)Math.Max(0, e.Elapsed.TotalMilliseconds);
+      _activeRemotePlaybacks[e.Path] = (e.Duration, startTicks);
+
+      if (_soundsByPath.TryGetValue(e.Path, out SoundItem? sound))
+      {
+        sound.BeginRemotePlayback(e.Duration, e.Elapsed);
+      }
+    });
+  }
+
+  private void OnRemotePlaybackEnded(object? sender, string path)
+  {
+    MainThread.BeginInvokeOnMainThread(() =>
+    {
+      _activeRemotePlaybacks.Remove(path);
+      if (IsRemoteConnected && _soundsByPath.TryGetValue(path, out SoundItem? sound))
+      {
+        sound.EndRemotePlayback();
+      }
+    });
+  }
+
+  private void OnRemotePlaybackStoppedAll(object? sender, EventArgs e)
+  {
+    MainThread.BeginInvokeOnMainThread(() =>
+    {
+      _activeRemotePlaybacks.Clear();
+      _stopPressed?.TrySetResult();
+      foreach (SoundItem sound in _allSounds)
+      {
+        if (sound.IsPlayingRemote)
+        {
+          sound.EndRemotePlayback();
+        }
+      }
+    });
+  }
+
+  private void OnRemoteDisconnected(object? sender, EventArgs e)
+  {
+    MainThread.BeginInvokeOnMainThread(() =>
+    {
+      if (!ClientToggle)
+      {
+        return;
+      }
+
+      _activeRemotePlaybacks.Clear();
+      _stopPressed?.TrySetResult();
+      DisconnectRemote();
+      RemoteInfoMessage?.Invoke(this, "Disconnected from PC");
+    });
+  }
+
+  public bool IsFirewallGuideHidden() => _settingsStore.LoadNetSettings().HideFirewallGuide;
+
+  public void SetHideFirewallGuide(bool hide)
+  {
+    AppConfig latest = _settingsStore.LoadNetSettings();
+    if (latest.HideFirewallGuide == hide)
+    {
+      return;
+    }
+
+    latest.HideFirewallGuide = hide;
+    _settingsStore.SaveNetSettings(latest);
   }
 
   private async Task ApplyServerStateAsync(bool enabled, bool persist, bool skipSettingsReload = false)
@@ -1031,23 +1588,34 @@ public partial class MainViewModel : ObservableObject
         RefreshPortFromSettings();
       }
 
+      bool shouldShowFirewallGuide = false;
       if (persist)
       {
-        _settingsStore.SaveNetSettings(new AppConfig
-        {
-          ServerStarted = enabled,
-          IpAddress = _ipConfig,
-          Port = _port
-        });
+        AppConfig latest = _settingsStore.LoadNetSettings();
+        latest.ServerStarted = enabled;
+        latest.IpAddress = _ipConfig;
+        latest.Port = _port;
+        _settingsStore.SaveNetSettings(latest);
+        shouldShowFirewallGuide = enabled && _remoteControl.IsServerSupported && !latest.HideFirewallGuide;
+      }
+      else if (enabled && _remoteControl.IsServerSupported)
+      {
+        shouldShowFirewallGuide = !IsFirewallGuideHidden();
       }
 
       if (enabled)
       {
         ServerIpText = await _remoteControl.StartServerAsync(
           _port,
-          _libraryService.GetShareableSoundFiles,
+          GetShareableRemoteSounds,
+          GetActiveLocalPlaybackEntries,
           filePath => _ = PlayByPathAsync(filePath),
           StopPlayback);
+
+        if (shouldShowFirewallGuide)
+        {
+          ServerFirewallGuideRequested?.Invoke(this, _port > 0 ? _port : 5000);
+        }
       }
       else
       {
@@ -1075,35 +1643,122 @@ public partial class MainViewModel : ObservableObject
 
     _hotkeyService.CancelKeyCapture();
 
-    MainThread.BeginInvokeOnMainThread(() =>
+    MainThread.BeginInvokeOnMainThread(() => _ = HandleCapturedKeyAsync(boundKey, keyCode));
+  }
+
+  private async Task HandleCapturedKeyAsync(string boundKey, string keyCode)
+  {
+    try
     {
-      if (string.Equals(boundKey, "stop", StringComparison.OrdinalIgnoreCase))
+      string normalizedKey = HotkeyHelper.NormalizeBinding(keyCode);
+      bool isStopTarget = string.Equals(boundKey, "stop", StringComparison.OrdinalIgnoreCase);
+      SoundItem? targetSound = null;
+
+      if (isStopTarget)
       {
         IsBindingStopKey = false;
-        StopBinding = keyCode;
       }
-      else if (_soundsByPath.TryGetValue(boundKey, out SoundItem? sound))
+      else if (_soundsByPath.TryGetValue(boundKey, out targetSound))
       {
-        sound.IsBindingKey = false;
-        sound.Binding = keyCode;
+        targetSound.IsBindingKey = false;
+      }
+      else
+      {
+        return;
+      }
+
+      if (string.IsNullOrEmpty(normalizedKey))
+      {
+        return;
+      }
+
+      List<string> conflicts = [];
+      if (!isStopTarget &&
+          !string.IsNullOrEmpty(StopBinding) &&
+          string.Equals(HotkeyHelper.NormalizeBinding(StopBinding), normalizedKey, StringComparison.OrdinalIgnoreCase))
+      {
+        conflicts.Add("Stop button");
+      }
+
+      foreach (SoundItem other in _allSounds)
+      {
+        if (!other.IsRemote &&
+            !ReferenceEquals(other, targetSound) &&
+            !string.IsNullOrEmpty(other.Binding) &&
+            string.Equals(HotkeyHelper.NormalizeBinding(other.Binding), normalizedKey, StringComparison.OrdinalIgnoreCase))
+        {
+          conflicts.Add($"\"{other.DisplayName}\"");
+        }
+      }
+
+      if (conflicts.Count > 0)
+      {
+        string displayKey = HotkeyHelper.FormatDisplay(normalizedKey);
+        string conflictSummary = conflicts.Count <= 3
+          ? string.Join(", ", conflicts)
+          : $"{string.Join(", ", conflicts.Take(3))}, and {conflicts.Count - 3} more";
+
+        string message = isStopTarget
+          ? $"{displayKey} is already bound to {conflictSummary}.\n\nBind the Stop button to {displayKey} as well? Pressing OK will trigger both when {displayKey} is pressed; Cancel keeps the existing binding."
+          : conflicts.Contains("Stop button")
+            ? $"{displayKey} is already bound to {conflictSummary}.\n\nPress OK to assign it anyway (both will trigger when {displayKey} is pressed), or Cancel to abort."
+            : $"{displayKey} is already bound to {conflictSummary}.\n\nPress OK to assign it anyway and play all assigned sounds at the same time when {displayKey} is pressed, or Cancel to abort.";
+
+        bool confirmed = await _dialogService.ShowConfirmAsync(
+          "Duplicate Key Binding",
+          message,
+          accept: "OK",
+          cancel: "Cancel");
+
+        if (!confirmed)
+        {
+          return;
+        }
+      }
+
+      if (isStopTarget)
+      {
+        StopBinding = normalizedKey;
+      }
+      else if (targetSound != null)
+      {
+        targetSound.Binding = normalizedKey;
       }
 
       SaveAllBindings();
+    }
+    finally
+    {
       RebuildIndexesAndSyncHook();
-    });
+    }
   }
 
   private void OnGlobalKeyPressed(object? sender, string keyCode)
   {
-    if (string.Equals(_activeStopBinding, keyCode, StringComparison.Ordinal))
+    string normalized = HotkeyHelper.NormalizeBinding(keyCode);
+    if (string.IsNullOrEmpty(normalized))
     {
-      StopPlayback();
       return;
     }
 
-    if (_hotkeyMap.TryGetValue(keyCode, out SoundItem? sound))
+    bool stoppedAll = false;
+    if (string.Equals(_activeStopBinding, normalized, StringComparison.OrdinalIgnoreCase))
     {
-      _ = PlayLocalSoundAsync(sound);
+      StopPlayback();
+      stoppedAll = true;
+    }
+
+    if (_hotkeyMap.TryGetValue(normalized, out List<SoundItem>? sounds) && sounds.Count > 0)
+    {
+      if (CutPreviousOnPlay && !stoppedAll)
+      {
+        StopPlayback();
+      }
+
+      foreach (SoundItem sound in sounds)
+      {
+        _ = PlayLocalSoundAsync(sound, skipCutPrevious: true);
+      }
     }
   }
 

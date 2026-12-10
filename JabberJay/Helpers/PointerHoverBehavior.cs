@@ -5,13 +5,31 @@ namespace JabberJay.Helpers;
 public class PointerHoverBehavior : Behavior<View>
 {
   public static readonly BindableProperty NormalColorProperty =
-    BindableProperty.Create(nameof(NormalColor), typeof(Color), typeof(PointerHoverBehavior), null, propertyChanged: OnNormalColorChanged);
+    BindableProperty.Create(nameof(NormalColor), typeof(Color), typeof(PointerHoverBehavior), null, propertyChanged: OnThemeColorChanged);
+
+  public static readonly BindableProperty NormalColorLightProperty =
+    BindableProperty.Create(nameof(NormalColorLight), typeof(Color), typeof(PointerHoverBehavior), null, propertyChanged: OnThemeColorChanged);
+
+  public static readonly BindableProperty NormalColorDarkProperty =
+    BindableProperty.Create(nameof(NormalColorDark), typeof(Color), typeof(PointerHoverBehavior), null, propertyChanged: OnThemeColorChanged);
 
   public static readonly BindableProperty HoverColorProperty =
     BindableProperty.Create(nameof(HoverColor), typeof(Color), typeof(PointerHoverBehavior));
 
+  public static readonly BindableProperty HoverColorLightProperty =
+    BindableProperty.Create(nameof(HoverColorLight), typeof(Color), typeof(PointerHoverBehavior));
+
+  public static readonly BindableProperty HoverColorDarkProperty =
+    BindableProperty.Create(nameof(HoverColorDark), typeof(Color), typeof(PointerHoverBehavior));
+
   public static readonly BindableProperty PressColorProperty =
     BindableProperty.Create(nameof(PressColor), typeof(Color), typeof(PointerHoverBehavior));
+
+  public static readonly BindableProperty PressColorLightProperty =
+    BindableProperty.Create(nameof(PressColorLight), typeof(Color), typeof(PointerHoverBehavior));
+
+  public static readonly BindableProperty PressColorDarkProperty =
+    BindableProperty.Create(nameof(PressColorDark), typeof(Color), typeof(PointerHoverBehavior));
 
   public static readonly BindableProperty AnimationSpeedProperty =
     BindableProperty.Create(nameof(AnimationSpeed), typeof(uint), typeof(PointerHoverBehavior), 160u);
@@ -48,16 +66,52 @@ public class PointerHoverBehavior : Behavior<View>
     set => SetValue(NormalColorProperty, value);
   }
 
+  public Color? NormalColorLight
+  {
+    get => (Color?)GetValue(NormalColorLightProperty);
+    set => SetValue(NormalColorLightProperty, value);
+  }
+
+  public Color? NormalColorDark
+  {
+    get => (Color?)GetValue(NormalColorDarkProperty);
+    set => SetValue(NormalColorDarkProperty, value);
+  }
+
   public Color? HoverColor
   {
     get => (Color?)GetValue(HoverColorProperty);
     set => SetValue(HoverColorProperty, value);
   }
 
+  public Color? HoverColorLight
+  {
+    get => (Color?)GetValue(HoverColorLightProperty);
+    set => SetValue(HoverColorLightProperty, value);
+  }
+
+  public Color? HoverColorDark
+  {
+    get => (Color?)GetValue(HoverColorDarkProperty);
+    set => SetValue(HoverColorDarkProperty, value);
+  }
+
   public Color? PressColor
   {
     get => (Color?)GetValue(PressColorProperty);
     set => SetValue(PressColorProperty, value);
+  }
+
+  public Color? PressColorLight
+  {
+    get => (Color?)GetValue(PressColorLightProperty);
+    set => SetValue(PressColorLightProperty, value);
+  }
+
+  public Color? PressColorDark
+  {
+    get => (Color?)GetValue(PressColorDarkProperty);
+    set => SetValue(PressColorDarkProperty, value);
   }
 
   public uint AnimationSpeed
@@ -96,7 +150,22 @@ public class PointerHoverBehavior : Behavior<View>
     set => SetValue(HapticStyleProperty, value);
   }
 
+  internal Color? EffectiveNormalColor =>
+    ResolveThemedColor(NormalColorLight, NormalColorDark, NormalColor);
+
+  internal Color? EffectiveHoverColor =>
+    ResolveThemedColor(HoverColorLight, HoverColorDark, HoverColor);
+
+  internal Color? EffectivePressColor =>
+    ResolveThemedColor(PressColorLight, PressColorDark, PressColor);
+
   private VisualElement? TargetElement => ScaleTarget ?? _attachedView;
+
+  private static Color? ResolveThemedColor(Color? light, Color? dark, Color? fallback)
+  {
+    bool isLight = Application.Current?.RequestedTheme == AppTheme.Light;
+    return (isLight ? light : dark) ?? fallback;
+  }
 
   private static bool IsViewLive(VisualElement? view) =>
     view is { Handler: not null, Window: not null, IsVisible: true };
@@ -115,11 +184,25 @@ public class PointerHoverBehavior : Behavior<View>
   }
 #endif
 
-  private static void OnNormalColorChanged(BindableObject bindable, object oldValue, object newValue)
+  private static void OnThemeColorChanged(BindableObject bindable, object oldValue, object newValue)
   {
-    if (bindable is PointerHoverBehavior behavior && behavior._attachedView != null && newValue is Color color)
+    if (bindable is PointerHoverBehavior behavior)
     {
-      behavior._attachedView.BackgroundColor = color;
+      behavior.ApplyEffectiveNormalColor();
+    }
+  }
+
+  private void ApplyEffectiveNormalColor()
+  {
+    if (_attachedView == null)
+    {
+      return;
+    }
+
+    if (EffectiveNormalColor is Color color)
+    {
+      _attachedView.AbortAnimation("ColorTo");
+      _attachedView.BackgroundColor = color;
     }
   }
 
@@ -127,12 +210,16 @@ public class PointerHoverBehavior : Behavior<View>
   {
     base.OnAttachedTo(bindable);
     _attachedView = bindable;
+    bindable.Loaded += OnAttachedViewLoaded;
     bindable.Unloaded += OnAttachedViewUnloaded;
 
-    if (NormalColor != null)
+    if (Application.Current != null)
     {
-      bindable.BackgroundColor = NormalColor;
+      Application.Current.RequestedThemeChanged -= OnAppThemeChanged;
+      Application.Current.RequestedThemeChanged += OnAppThemeChanged;
     }
+
+    ApplyEffectiveNormalColor();
 
 #if !ANDROID
     _gestureRecognizer = new PointerGestureRecognizer();
@@ -150,6 +237,16 @@ public class PointerHoverBehavior : Behavior<View>
       _gestureCollection = ncc;
       _gestureCollection.CollectionChanged += OnGestureRecognizersChanged;
     }
+  }
+
+  private void OnAttachedViewLoaded(object? sender, EventArgs e)
+  {
+    ApplyEffectiveNormalColor();
+  }
+
+  private void OnAppThemeChanged(object? sender, AppThemeChangedEventArgs e)
+  {
+    ApplyEffectiveNormalColor();
   }
 
   private void OnAttachedViewUnloaded(object? sender, EventArgs e)
@@ -177,7 +274,13 @@ public class PointerHoverBehavior : Behavior<View>
 
   protected override void OnDetachingFrom(View bindable)
   {
+    bindable.Loaded -= OnAttachedViewLoaded;
     bindable.Unloaded -= OnAttachedViewUnloaded;
+    if (Application.Current != null)
+    {
+      Application.Current.RequestedThemeChanged -= OnAppThemeChanged;
+    }
+
 #if !ANDROID
     _isPointerOver = false;
     _isPressed = false;
@@ -300,10 +403,11 @@ public class PointerHoverBehavior : Behavior<View>
 
     HapticsHelper.Trigger(HapticStyle, _attachedView);
 
-    Color? restColor = isPointerOver ? (HoverColor ?? NormalColor) : NormalColor;
-    if (PressColor != null && restColor != null)
+    Color? pressColor = EffectivePressColor;
+    Color? restColor = isPointerOver ? (EffectiveHoverColor ?? EffectiveNormalColor) : EffectiveNormalColor;
+    if (pressColor != null && restColor != null)
     {
-      _attachedView.AnimateBackgroundColorPulse(PressColor, restColor, 90, 210);
+      _attachedView.AnimateBackgroundColorPulse(pressColor, restColor, 90, 210);
     }
 
     if (EnableScaleEffect && TargetElement is VisualElement target && IsViewLive(target))
@@ -320,9 +424,10 @@ public class PointerHoverBehavior : Behavior<View>
 
     _isPointerOver = true;
 
-    if (HoverColor != null)
+    Color? hoverColor = EffectiveHoverColor;
+    if (hoverColor != null)
     {
-      _attachedView.AnimateBackgroundColorTo(HoverColor, AnimationSpeed, Easing.CubicOut);
+      _attachedView.AnimateBackgroundColorTo(hoverColor, AnimationSpeed, Easing.CubicOut);
     }
 
     if (EnableScaleEffect && Math.Abs(HoverScale - 1.0) > 0.001 && TargetElement is VisualElement target && IsViewLive(target))
@@ -339,9 +444,10 @@ public class PointerHoverBehavior : Behavior<View>
 
     if (_attachedView == null || !IsViewLive(_attachedView)) return;
 
-    if (NormalColor != null)
+    Color? normalColor = EffectiveNormalColor;
+    if (normalColor != null)
     {
-      _attachedView.AnimateBackgroundColorTo(NormalColor, AnimationSpeed, Easing.CubicOut);
+      _attachedView.AnimateBackgroundColorTo(normalColor, AnimationSpeed, Easing.CubicOut);
     }
 
     if (EnableScaleEffect && TargetElement is VisualElement target && IsViewLive(target))
@@ -357,9 +463,10 @@ public class PointerHoverBehavior : Behavior<View>
     _isPressed = true;
     _pressOrigin = TryGetPosition(e, _attachedView);
 
-    if (PressColor != null)
+    Color? pressColor = EffectivePressColor;
+    if (pressColor != null)
     {
-      _attachedView.AnimateBackgroundColorTo(PressColor, 90, Easing.CubicOut);
+      _attachedView.AnimateBackgroundColorTo(pressColor, 90, Easing.CubicOut);
     }
 
     if (EnableScaleEffect && TargetElement is VisualElement target && IsViewLive(target))
@@ -386,7 +493,7 @@ public class PointerHoverBehavior : Behavior<View>
       _isPressed = false;
       _pressOrigin = null;
 
-      Color? targetColor = _isPointerOver ? (HoverColor ?? NormalColor) : NormalColor;
+      Color? targetColor = _isPointerOver ? (EffectiveHoverColor ?? EffectiveNormalColor) : EffectiveNormalColor;
       if (targetColor != null)
       {
         _attachedView.AnimateBackgroundColorTo(targetColor, 180, Easing.CubicOut);
@@ -414,7 +521,7 @@ public class PointerHoverBehavior : Behavior<View>
       HapticsHelper.Trigger(HapticStyle, _attachedView);
     }
 
-    Color? targetColor = _isPointerOver ? (HoverColor ?? NormalColor) : NormalColor;
+    Color? targetColor = _isPointerOver ? (EffectiveHoverColor ?? EffectiveNormalColor) : EffectiveNormalColor;
     if (targetColor != null)
     {
       _attachedView.AnimateBackgroundColorTo(targetColor, 210, Easing.CubicOut);

@@ -13,6 +13,15 @@ public class SoundLibraryService : ISoundLibraryService
     SoundsDirectory = settingsStore.SoundsDirectory;
   }
 
+  public static bool IsSupportedAudioFile(string? path) =>
+    !string.IsNullOrWhiteSpace(path) &&
+    (path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) ||
+     path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) ||
+     path.EndsWith(".mpeg", StringComparison.OrdinalIgnoreCase) ||
+     path.EndsWith(".m4a", StringComparison.OrdinalIgnoreCase) ||
+     path.EndsWith(".aac", StringComparison.OrdinalIgnoreCase) ||
+     path.EndsWith(".flac", StringComparison.OrdinalIgnoreCase));
+
   public List<string> GetPlayableSoundFiles()
   {
     if (!Directory.Exists(SoundsDirectory))
@@ -24,9 +33,7 @@ public class SoundLibraryService : ISoundLibraryService
     List<string> files = [];
     foreach (string file in Directory.EnumerateFiles(SoundsDirectory))
     {
-      if (file.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) ||
-          file.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) ||
-          file.EndsWith(".mpeg", StringComparison.OrdinalIgnoreCase))
+      if (IsSupportedAudioFile(file))
       {
         files.Add(file);
       }
@@ -37,23 +44,40 @@ public class SoundLibraryService : ISoundLibraryService
 
   public List<string> GetShareableSoundFiles()
   {
+    return GetPlayableSoundFiles();
+  }
+
+  public string GetUniqueSoundPath(string baseNameWithoutExtension, string extension)
+  {
     if (!Directory.Exists(SoundsDirectory))
     {
       Directory.CreateDirectory(SoundsDirectory);
-      return [];
     }
 
-    List<string> files = [];
-    foreach (string file in Directory.EnumerateFiles(SoundsDirectory))
+    string normalizedExt = string.IsNullOrWhiteSpace(extension)
+      ? ".mp3"
+      : (extension.StartsWith('.') ? extension : "." + extension);
+
+    string cleanBase = SanitizeFileName(baseNameWithoutExtension).Trim().TrimEnd('.');
+    if (string.IsNullOrWhiteSpace(cleanBase))
     {
-      if (file.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) ||
-          file.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
-      {
-        files.Add(file);
-      }
+      cleanBase = "sound";
     }
 
-    return files;
+    string candidate = Path.Combine(SoundsDirectory, cleanBase + normalizedExt);
+    if (!File.Exists(candidate))
+    {
+      return candidate;
+    }
+
+    int suffix = 2;
+    do
+    {
+      candidate = Path.Combine(SoundsDirectory, $"{cleanBase} ({suffix++}){normalizedExt}");
+    }
+    while (File.Exists(candidate));
+
+    return candidate;
   }
 
   public string AddSoundFile(string sourceFilePath)

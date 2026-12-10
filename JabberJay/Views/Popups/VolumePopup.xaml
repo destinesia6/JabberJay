@@ -51,9 +51,12 @@
             <Grid Grid.Row="3" ColumnDefinitions="*,*,*,*" ColumnSpacing="6" Margin="0,8,0,0">
                 <Border Grid.Column="0" StrokeShape="RoundRectangle 10" StrokeThickness="0" HeightRequest="32">
                     <Border.Behaviors>
-                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
-                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
-                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
+                        <helpers:PointerHoverBehavior NormalColorLight="{StaticResource GlassSubtleLight}"
+                                                      NormalColorDark="{StaticResource GlassSubtleDark}"
+                                                      HoverColorLight="{StaticResource GlassSubtleHoverLight}"
+                                                      HoverColorDark="{StaticResource GlassSubtleHoverDark}"
+                                                      PressColorLight="{StaticResource GlassSubtlePressLight}"
+                                                      PressColorDark="{StaticResource GlassSubtlePressDark}" />
                     </Border.Behaviors>
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnPresetClicked" CommandParameter="25" />
@@ -63,9 +66,12 @@
 
                 <Border Grid.Column="1" StrokeShape="RoundRectangle 10" StrokeThickness="0" HeightRequest="32">
                     <Border.Behaviors>
-                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
-                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
-                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
+                        <helpers:PointerHoverBehavior NormalColorLight="{StaticResource GlassSubtleLight}"
+                                                      NormalColorDark="{StaticResource GlassSubtleDark}"
+                                                      HoverColorLight="{StaticResource GlassSubtleHoverLight}"
+                                                      HoverColorDark="{StaticResource GlassSubtleHoverDark}"
+                                                      PressColorLight="{StaticResource GlassSubtlePressLight}"
+                                                      PressColorDark="{StaticResource GlassSubtlePressDark}" />
                     </Border.Behaviors>
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnPresetClicked" CommandParameter="50" />
@@ -75,9 +81,12 @@
 
                 <Border Grid.Column="2" StrokeShape="RoundRectangle 10" StrokeThickness="0" HeightRequest="32">
                     <Border.Behaviors>
-                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
-                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
-                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
+                        <helpers:PointerHoverBehavior NormalColorLight="{StaticResource GlassSubtleLight}"
+                                                      NormalColorDark="{StaticResource GlassSubtleDark}"
+                                                      HoverColorLight="{StaticResource GlassSubtleHoverLight}"
+                                                      HoverColorDark="{StaticResource GlassSubtleHoverDark}"
+                                                      PressColorLight="{StaticResource GlassSubtlePressLight}"
+                                                      PressColorDark="{StaticResource GlassSubtlePressDark}" />
                     </Border.Behaviors>
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnPresetClicked" CommandParameter="75" />
@@ -87,9 +96,12 @@
 
                 <Border Grid.Column="3" StrokeShape="RoundRectangle 10" StrokeThickness="0" HeightRequest="32">
                     <Border.Behaviors>
-                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
-                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
-                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
+                        <helpers:PointerHoverBehavior NormalColorLight="{StaticResource GlassSubtleLight}"
+                                                      NormalColorDark="{StaticResource GlassSubtleDark}"
+                                                      HoverColorLight="{StaticResource GlassSubtleHoverLight}"
+                                                      HoverColorDark="{StaticResource GlassSubtleHoverDark}"
+                                                      PressColorLight="{StaticResource GlassSubtlePressLight}"
+                                                      PressColorDark="{StaticResource GlassSubtlePressDark}" />
                     </Border.Behaviors>
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnPresetClicked" CommandParameter="100" />
@@ -104,9 +116,12 @@
                         StrokeThickness="0"
                         HeightRequest="42">
                     <Border.Behaviors>
-                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
-                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
-                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
+                        <helpers:PointerHoverBehavior NormalColorLight="{StaticResource GlassSubtleLight}"
+                                                      NormalColorDark="{StaticResource GlassSubtleDark}"
+                                                      HoverColorLight="{StaticResource GlassSubtleHoverLight}"
+                                                      HoverColorDark="{StaticResource GlassSubtleHoverDark}"
+                                                      PressColorLight="{StaticResource GlassSubtlePressLight}"
+                                                      PressColorDark="{StaticResource GlassSubtlePressDark}" />
                     </Border.Behaviors>
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="OnCancelClicked" />

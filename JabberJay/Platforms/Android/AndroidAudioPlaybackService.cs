@@ -8,15 +8,48 @@ public class AndroidAudioPlaybackService : IAudioPlaybackService, IDisposable
 {
   private readonly object _lock = new();
   private readonly AudioManager _audioManager = new();
-  private readonly List<(IAudioPlayer Player, Action Complete)> _playingSounds = [];
+  private readonly List<(string FilePath, IAudioPlayer Player, int BaseVolume, Action Complete)> _playingSounds = [];
+  private volatile int _masterVolume = 100;
 
   public int SelectedDeviceNumber { get; set; } = -1;
+
+  public int MasterVolume
+  {
+    get => _masterVolume;
+    set
+    {
+      int clamped = Math.Clamp(value, 0, 100);
+      if (_masterVolume == clamped)
+      {
+        return;
+      }
+
+      _masterVolume = clamped;
+      double masterFactor = clamped / 100.0;
+      List<(IAudioPlayer Player, int BaseVolume)> snapshot;
+      lock (_lock)
+      {
+        snapshot = _playingSounds.Select(x => (x.Player, x.BaseVolume)).ToList();
+      }
+
+      foreach ((IAudioPlayer player, int baseVolume) in snapshot)
+      {
+        try
+        {
+          player.Volume = Math.Clamp((baseVolume / 100.0) * masterFactor, 0.0, 1.0);
+        }
+        catch
+        {
+        }
+      }
+    }
+  }
 
   public IReadOnlyList<AudioOutputDevice> GetOutputDevices() => [];
 
   public AudioOutputDevice? GetDefaultOutputDevice(IReadOnlyList<AudioOutputDevice> devices) => null;
 
-  public Task PlayAsync(string filePath, int volume, Action? onStarted = null, Action? onEnded = null, Action<string>? onError = null)
+  public Task PlayAsync(string filePath, int volume, Action<TimeSpan>? onStarted = null, Action? onEnded = null, Action<string>? onError = null)
   {
     return Task.Run(() =>
     {
@@ -24,11 +57,12 @@ public class AndroidAudioPlaybackService : IAudioPlaybackService, IDisposable
       Action? completeAction = null;
       try
       {
+        int clampedBase = Math.Clamp(volume, 0, 100);
         player = _audioManager.CreatePlayer(filePath);
-        player.Volume = volume / 100.0;
+        player.Volume = Math.Clamp((clampedBase / 100.0) * (_masterVolume / 100.0), 0.0, 1.0);
 
         int completed = 0;
-        (IAudioPlayer Player, Action Complete) entry = default;
+        (string FilePath, IAudioPlayer Player, int BaseVolume, Action Complete) entry = default;
         EventHandler? onPlaybackEnded = null;
 
         void CompletePlayback()
@@ -51,15 +85,20 @@ public class AndroidAudioPlaybackService : IAudioPlaybackService, IDisposable
 
         completeAction = CompletePlayback;
         onPlaybackEnded = (_, _) => CompletePlayback();
-        entry = (player, CompletePlayback);
+        entry = (filePath, player, clampedBase, CompletePlayback);
         lock (_lock)
         {
           _playingSounds.Add(entry);
         }
 
+        double rawSeconds = player.Duration;
+        TimeSpan duration = double.IsFinite(rawSeconds) && rawSeconds > 0
+          ? TimeSpan.FromSeconds(rawSeconds)
+          : TimeSpan.Zero;
+
         player.PlaybackEnded += onPlaybackEnded;
-        onStarted?.Invoke();
         player.Play();
+        onStarted?.Invoke(duration);
       }
       catch (Exception ex)
       {
@@ -78,15 +117,40 @@ public class AndroidAudioPlaybackService : IAudioPlaybackService, IDisposable
     });
   }
 
+  public Task StopFileAsync(string filePath)
+  {
+    List<(string FilePath, IAudioPlayer Player, int BaseVolume, Action Complete)> snapshot;
+    lock (_lock)
+    {
+      snapshot = _playingSounds
+        .Where(x => string.Equals(x.FilePath, filePath, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+    }
+
+    foreach ((_, IAudioPlayer player, _, Action complete) in snapshot)
+    {
+      try
+      {
+        player.Stop();
+      }
+      finally
+      {
+        complete();
+      }
+    }
+
+    return Task.CompletedTask;
+  }
+
   public void StopAll()
   {
-    List<(IAudioPlayer Player, Action Complete)> snapshot;
+    List<(string FilePath, IAudioPlayer Player, int BaseVolume, Action Complete)> snapshot;
     lock (_lock)
     {
       snapshot = [.. _playingSounds];
     }
 
-    foreach ((IAudioPlayer player, Action complete) in snapshot)
+    foreach ((_, IAudioPlayer player, _, Action complete) in snapshot)
     {
       try
       {

@@ -110,6 +110,21 @@
     <Color x:Key="ConfirmButtonHoverColor">#059669</Color>
     <Color x:Key="ConfirmButtonPressColor">#047857</Color>
 
+    <!-- Trimmer Preview / Stop Button (Soft Matte) -->
+    <Color x:Key="PreviewPlayColorLight">#2D7D5C</Color>
+    <Color x:Key="PreviewPlayHoverColorLight">#266B4E</Color>
+    <Color x:Key="PreviewPlayPressColorLight">#1F5940</Color>
+    <Color x:Key="PreviewPlayColorDark">#286B50</Color>
+    <Color x:Key="PreviewPlayHoverColorDark">#317E5F</Color>
+    <Color x:Key="PreviewPlayPressColorDark">#205740</Color>
+
+    <Color x:Key="PreviewStopColorLight">#B84448</Color>
+    <Color x:Key="PreviewStopHoverColorLight">#A63B3F</Color>
+    <Color x:Key="PreviewStopPressColorLight">#923236</Color>
+    <Color x:Key="PreviewStopColorDark">#A63D42</Color>
+    <Color x:Key="PreviewStopHoverColorDark">#BA484D</Color>
+    <Color x:Key="PreviewStopPressColorDark">#8F3338</Color>
+
     <Color x:Key="CancelButtonColor">#334155</Color>
     <Color x:Key="CancelButtonHoverColor">#475569</Color>
     <Color x:Key="CancelButtonPressColor">#1E293B</Color>

@@ -35,9 +35,12 @@
             </Grid.HeightRequest>
             <Grid.Behaviors>
                 <helpers:PointerHoverBehavior x:Name="PlayHoverBehavior"
-                                              NormalColor="{AppThemeBinding Light={StaticResource SurfaceCardLight}, Dark={StaticResource SurfaceCardDark}}"
-                                              HoverColor="{AppThemeBinding Light={StaticResource SurfaceCardFooterLight}, Dark={StaticResource SurfaceControlDark}}"
-                                              PressColor="{AppThemeBinding Light={StaticResource SurfaceControlLight}, Dark={StaticResource SurfaceControlHoverDark}}"
+                                              NormalColorLight="{StaticResource SurfaceCardLight}"
+                                              NormalColorDark="{StaticResource SurfaceCardDark}"
+                                              HoverColorLight="{StaticResource SurfaceCardFooterLight}"
+                                              HoverColorDark="{StaticResource SurfaceControlDark}"
+                                              PressColorLight="{StaticResource SurfaceControlLight}"
+                                              PressColorDark="{StaticResource SurfaceControlHoverDark}"
                                               ScaleTarget="{x:Reference CardShell}"
                                               PressScale="0.97" />
             </Grid.Behaviors>
@@ -110,6 +113,30 @@
                 </Label.MaxLines>
             </Label>
 
+            <Label x:Name="DurationLabel"
+                   Grid.Column="0"
+                   Grid.ColumnSpan="2"
+                   FontFamily="OpenSansSemibold"
+                   FontSize="{OnPlatform WinUI='10.5', Android='9.5', Default='10.5'}"
+                   TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                   IsVisible="False"
+                   Margin="{OnPlatform WinUI='0,4,18,0', Android='0,3,14,0', Default='0,4,18,0'}"
+                   HorizontalOptions="End"
+                   VerticalOptions="Start"
+                   InputTransparent="True" />
+
+            <Label x:Name="FavoriteBadge"
+                   Grid.Column="0"
+                   Grid.ColumnSpan="2"
+                   Text="&#x2605;"
+                   FontSize="11"
+                   TextColor="#F59E0B"
+                   IsVisible="{Binding IsFavorite}"
+                   Margin="0,0,7,6"
+                   HorizontalOptions="End"
+                   VerticalOptions="End"
+                   InputTransparent="True" />
+
             <BoxView x:Name="PlayingDot"
                      Grid.Column="0"
                      Grid.ColumnSpan="2"
@@ -122,6 +149,18 @@
                      Margin="{OnPlatform WinUI='0,6,6,0', Android='0,5,5,0', Default='0,6,6,0'}"
                      HorizontalOptions="End"
                      VerticalOptions="Start"
+                     InputTransparent="True" />
+
+            <BoxView x:Name="PlaybackProgressBar"
+                     Grid.Column="0"
+                     Grid.ColumnSpan="2"
+                     HeightRequest="3"
+                     Color="{StaticResource PlayingGlowColor}"
+                     AnchorX="0"
+                     ScaleX="0"
+                     IsVisible="False"
+                     HorizontalOptions="Fill"
+                     VerticalOptions="End"
                      InputTransparent="True" />
         </Grid>
     </Border>

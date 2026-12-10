@@ -17,11 +17,12 @@ public class AndroidSoundImportService : ISoundImportService
 
   public Task<SoundImportResult> ImportFromUrlAsync(
     string url,
+    string? outputDirectory = null,
     IProgress<SoundImportProgress>? progress = null,
     CancellationToken cancellationToken = default) =>
     CloudSoundImporter.ImportAsync(
       _apiService,
-      _libraryService.SoundsDirectory,
+      string.IsNullOrWhiteSpace(outputDirectory) ? _libraryService.SoundsDirectory : outputDirectory,
       url,
       progress,
       usedCloudFallback: false,

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using JabberJay.Models;
 using JabberJay.Services;
 
 namespace JabberJay.Platforms.Windows;
@@ -11,11 +12,25 @@ public class WindowsRemoteControlService : IRemoteControlService, IDisposable
 
   public bool IsServerSupported => true;
   public bool IsClientSupported => false;
+  public bool IsLiveSyncActive => false;
 
-  public Task<string> StartServerAsync(int port, Func<List<string>> getSounds, Action<string> onPlaySound, Action onStopSound)
+#pragma warning disable CS0067
+  public event EventHandler<IReadOnlyList<RemoteSoundDto>>? RemoteLibraryUpdated;
+  public event EventHandler<(string Path, TimeSpan Duration, TimeSpan Elapsed)>? RemotePlaybackStarted;
+  public event EventHandler<string>? RemotePlaybackEnded;
+  public event EventHandler? RemotePlaybackStoppedAll;
+  public event EventHandler? RemoteDisconnected;
+#pragma warning restore CS0067
+
+  public Task<string> StartServerAsync(
+    int port,
+    Func<List<RemoteSoundDto>> getSounds,
+    Func<List<RemotePlaybackEntry>> getActivePlayback,
+    Action<string> onPlaySound,
+    Action onStopSound)
   {
     StopServer();
-    SoundboardServer server = new SoundboardServer(getSounds)
+    SoundboardServer server = new(getSounds, getActivePlayback, GetLocalIpAddress)
     {
       PlaySoundAction = onPlaySound,
       StopSoundAction = onStopSound
@@ -44,15 +59,33 @@ public class WindowsRemoteControlService : IRemoteControlService, IDisposable
     _server = null;
   }
 
+  public void BroadcastLibraryUpdated(IReadOnlyList<RemoteSoundDto> sounds) =>
+    _server?.BroadcastLibrary(sounds);
+
+  public void BroadcastPlaybackStarted(string path, TimeSpan duration) =>
+    _server?.BroadcastPlaybackStarted(path, duration);
+
+  public void BroadcastPlaybackEnded(string path) =>
+    _server?.BroadcastPlaybackEnded(path);
+
+  public void BroadcastStopAll() =>
+    _server?.BroadcastStopAll();
+
   public Task<bool> ConnectClientAsync(string ipAddress, int port) => Task.FromResult(false);
 
-  public Task<List<string>?> GetRemoteSoundsAsync() => Task.FromResult<List<string>?>(null);
+  public Task<List<RemoteSoundDto>?> GetRemoteSoundsAsync() => Task.FromResult<List<RemoteSoundDto>?>(null);
 
   public Task<bool> SendRemoteCommandAsync(string command) => Task.FromResult(false);
 
   public void DisconnectClient()
   {
   }
+
+  public Task<IReadOnlyList<DiscoveredServer>> DiscoverServersAsync(
+    int preferredPort,
+    string? lastKnownIp = null,
+    CancellationToken cancellationToken = default) =>
+    Task.FromResult<IReadOnlyList<DiscoveredServer>>([]);
 
   public string GetLocalIpAddress()
   {

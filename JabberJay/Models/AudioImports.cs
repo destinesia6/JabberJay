@@ -20,4 +20,10 @@ public class AudioResponse
 [JsonSerializable(typeof(AudioRequest))]
 [JsonSerializable(typeof(AudioResponse))]
 [JsonSerializable(typeof(List<string>))]
+[JsonSerializable(typeof(RemoteSoundDto))]
+[JsonSerializable(typeof(List<RemoteSoundDto>))]
+[JsonSerializable(typeof(RemotePlaybackEntry))]
+[JsonSerializable(typeof(List<RemotePlaybackEntry>))]
+[JsonSerializable(typeof(RemoteSyncMessage))]
+[JsonSerializable(typeof(DiscoveryPacket))]
 internal partial class AudioJsonContext : JsonSerializerContext;

@@ -14,6 +14,7 @@ public partial class RemoteSoundCardView : ContentView
   private bool _lastPlayingState;
   private bool? _appliedPlayingState;
   private AppTheme _appliedTheme = AppTheme.Unspecified;
+  private long _appliedPlaybackVersion = -1;
 
   public MainViewModel? CommandTarget
   {
@@ -38,6 +39,7 @@ public partial class RemoteSoundCardView : ContentView
     }
 
     ApplyPlayingVisuals(_subscribedItem != null && (_subscribedItem.IsPlaying || _subscribedItem.IsPlayingRemote), animate: false);
+    SyncPlaybackProgress(_subscribedItem, force: true);
   }
 
   private void OnCardUnloaded(object? sender, EventArgs e)
@@ -46,6 +48,9 @@ public partial class RemoteSoundCardView : ContentView
     {
       Application.Current.RequestedThemeChanged -= OnAppThemeChanged;
     }
+
+    _appliedPlaybackVersion = -1;
+    PlaybackProgressBar.StopPlaybackProgress(DurationLabel);
 
     if (PlayingDot.IsVisible || PlayingDot.AnimationIsRunning("PlayingPulse"))
     {
@@ -77,16 +82,19 @@ public partial class RemoteSoundCardView : ContentView
 
     base.OnBindingContextChanged();
 
+    _appliedPlaybackVersion = -1;
     if (BindingContext is SoundItem item)
     {
       _subscribedItem = item;
       _subscribedItem.PropertyChanged += OnSoundItemPropertyChanged;
       UpdatePlayingState(item, animate: false);
+      SyncPlaybackProgress(item);
     }
     else
     {
       _lastPlayingState = false;
       ApplyPlayingVisuals(false, animate: false);
+      SyncPlaybackProgress(null);
     }
   }
 
@@ -98,11 +106,41 @@ public partial class RemoteSoundCardView : ContentView
       return;
     }
 
-    if (_subscribedItem != null &&
-        e.PropertyName is nameof(SoundItem.IsPlaying) or nameof(SoundItem.IsPlayingRemote))
+    if (_subscribedItem == null)
+    {
+      return;
+    }
+
+    if (e.PropertyName is nameof(SoundItem.IsPlaying) or nameof(SoundItem.IsPlayingRemote))
     {
       UpdatePlayingState(_subscribedItem, animate: IsLoaded && Handler != null);
+      SyncPlaybackProgress(_subscribedItem);
     }
+    else if (e.PropertyName == nameof(SoundItem.ActivePlaybackVersion))
+    {
+      SyncPlaybackProgress(_subscribedItem);
+    }
+  }
+
+  private void SyncPlaybackProgress(SoundItem? item, bool force = false)
+  {
+    if (item == null ||
+        (!item.IsPlaying && !item.IsPlayingRemote) ||
+        item.ActivePlaybackDuration <= TimeSpan.Zero ||
+        item.ActivePlaybackStartTicks <= 0)
+    {
+      _appliedPlaybackVersion = -1;
+      PlaybackProgressBar.StopPlaybackProgress(DurationLabel);
+      return;
+    }
+
+    if (!force && _appliedPlaybackVersion == item.ActivePlaybackVersion)
+    {
+      return;
+    }
+
+    _appliedPlaybackVersion = item.ActivePlaybackVersion;
+    PlaybackProgressBar.StartPlaybackProgress(DurationLabel, item.ActivePlaybackDuration, item.ActivePlaybackStartTicks);
   }
 
   private void UpdatePlayingState(SoundItem item, bool animate)

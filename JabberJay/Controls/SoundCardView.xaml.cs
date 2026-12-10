@@ -14,7 +14,9 @@ public partial class SoundCardView : ContentView
   private SoundItem? _subscribedItem;
   private bool _lastPlayingState;
   private bool? _appliedPlayingState;
+  private bool _appliedFavoriteState;
   private AppTheme _appliedTheme = AppTheme.Unspecified;
+  private long _appliedPlaybackVersion = -1;
   private bool _hasActiveInlineMode;
   private int _lastSliderVolume = -1;
   private bool _suppressVolumeSync;
@@ -95,7 +97,7 @@ public partial class SoundCardView : ContentView
       FontSize = 12,
       LineBreakMode = LineBreakMode.TailTruncation,
       MaxLines = 1,
-      Padding = new Thickness(8, 7),
+      Padding = new Thickness(6, 7),
       Margin = Thickness.Zero,
       HorizontalTextAlignment = TextAlignment.Center,
       VerticalTextAlignment = TextAlignment.Center
@@ -166,6 +168,7 @@ public partial class SoundCardView : ContentView
     }
 
     ApplyPlayingVisuals(_subscribedItem != null && (_subscribedItem.IsPlaying || _subscribedItem.IsPlayingRemote), animate: false);
+    SyncPlaybackProgress(_subscribedItem, force: true);
   }
 
   private void OnCardUnloaded(object? sender, EventArgs e)
@@ -174,6 +177,9 @@ public partial class SoundCardView : ContentView
     {
       Application.Current.RequestedThemeChanged -= OnAppThemeChanged;
     }
+
+    _appliedPlaybackVersion = -1;
+    PlaybackProgressBar.StopPlaybackProgress(DurationLabel);
 
     if (PlayingDot.IsVisible || PlayingDot.AnimationIsRunning("PlayingPulse"))
     {
@@ -197,6 +203,7 @@ public partial class SoundCardView : ContentView
   private void OnAppThemeChanged(object? sender, AppThemeChangedEventArgs e)
   {
     ApplyPlayingVisuals(_lastPlayingState, animate: false, force: true);
+    UpdateFavoriteVisual(_subscribedItem?.IsFavorite ?? false, force: true);
 #if WINDOWS
     if (_subscribedItem != null)
     {
@@ -227,17 +234,22 @@ public partial class SoundCardView : ContentView
 
     base.OnBindingContextChanged();
 
+    _appliedPlaybackVersion = -1;
     if (BindingContext is SoundItem item)
     {
       _subscribedItem = item;
       _subscribedItem.PropertyChanged += OnSoundItemPropertyChanged;
       UpdatePlayingState(item, animate: false);
+      UpdateFavoriteVisual(item.IsFavorite);
       UpdateBindingState(item, animate: false);
+      SyncPlaybackProgress(item);
     }
     else
     {
       _lastPlayingState = false;
       ApplyPlayingVisuals(false, animate: false);
+      UpdateFavoriteVisual(false);
+      SyncPlaybackProgress(null);
     }
   }
 
@@ -258,11 +270,63 @@ public partial class SoundCardView : ContentView
     if (e.PropertyName is nameof(SoundItem.IsPlaying) or nameof(SoundItem.IsPlayingRemote))
     {
       UpdatePlayingState(_subscribedItem, animate: canAnimate);
+      SyncPlaybackProgress(_subscribedItem);
+    }
+    else if (e.PropertyName == nameof(SoundItem.ActivePlaybackVersion))
+    {
+      SyncPlaybackProgress(_subscribedItem);
+    }
+    else if (e.PropertyName == nameof(SoundItem.IsFavorite))
+    {
+      UpdateFavoriteVisual(_subscribedItem.IsFavorite);
     }
     else if (e.PropertyName is nameof(SoundItem.Binding) or nameof(SoundItem.IsBindingKey) or nameof(SoundItem.HasBinding))
     {
       UpdateBindingState(_subscribedItem, animate: canAnimate && e.PropertyName == nameof(SoundItem.IsBindingKey));
     }
+  }
+
+  private void UpdateFavoriteVisual(bool isFavorite, bool force = false)
+  {
+    if (!force && _appliedFavoriteState == isFavorite)
+    {
+      return;
+    }
+
+    _appliedFavoriteState = isFavorite;
+    if (isFavorite)
+    {
+      FavoriteIconLabel.Text = "\u2605";
+      FavoriteIconLabel.TextColor = Color.FromArgb("#F59E0B");
+      FavoriteIconLabel.Opacity = 1.0;
+    }
+    else
+    {
+      FavoriteIconLabel.Text = "\u2606";
+      BindAppThemeColor(FavoriteIconLabel, Label.TextColorProperty, "TextMutedLight", "TextMutedDark");
+      FavoriteIconLabel.Opacity = 0.45;
+    }
+  }
+
+  private void SyncPlaybackProgress(SoundItem? item, bool force = false)
+  {
+    if (item == null ||
+        (!item.IsPlaying && !item.IsPlayingRemote) ||
+        item.ActivePlaybackDuration <= TimeSpan.Zero ||
+        item.ActivePlaybackStartTicks <= 0)
+    {
+      _appliedPlaybackVersion = -1;
+      PlaybackProgressBar.StopPlaybackProgress(DurationLabel);
+      return;
+    }
+
+    if (!force && _appliedPlaybackVersion == item.ActivePlaybackVersion)
+    {
+      return;
+    }
+
+    _appliedPlaybackVersion = item.ActivePlaybackVersion;
+    PlaybackProgressBar.StartPlaybackProgress(DurationLabel, item.ActivePlaybackDuration, item.ActivePlaybackStartTicks);
   }
 
   private void UpdatePlayingState(SoundItem item, bool animate)
@@ -355,6 +419,9 @@ public partial class SoundCardView : ContentView
   {
 #if WINDOWS
     _bindLabel.Text = item.BindLabelText;
+    ToolTipProperties.SetText(
+      _bindTriggerGrid,
+      item.HasBinding ? HotkeyHelper.FormatDisplay(item.Binding!) : "Click to bind a hotkey or key combination");
     if (item.IsBindingKey)
     {
       _bindLabel.TextColor = Colors.White;
@@ -370,7 +437,7 @@ public partial class SoundCardView : ContentView
 
     Color? targetColor = item.IsBindingKey
       ? GetResourceColor("BindingHighlightColor")
-      : _bindHoverBehavior.NormalColor;
+      : _bindHoverBehavior.EffectiveNormalColor;
 
     if (targetColor == null)
     {
@@ -639,10 +706,14 @@ public partial class SoundCardView : ContentView
       Text = "Delete",
       TextColor = Colors.White,
       FontFamily = "OpenSansSemibold",
-      FontSize = isWindows ? 12 : 11,
-      Padding = isWindows ? new Thickness(10, 7) : new Thickness(4, 6),
+      FontSize = isWindows ? 12 : 10.5,
+      Padding = isWindows ? new Thickness(10, 7) : new Thickness(2, 6),
+      MaxLines = 1,
+      LineBreakMode = LineBreakMode.NoWrap,
+      HorizontalTextAlignment = TextAlignment.Center,
       HorizontalOptions = LayoutOptions.Center,
-      VerticalOptions = LayoutOptions.Center
+      VerticalOptions = LayoutOptions.Center,
+      InputTransparent = true
     };
     _inlineDeleteConfirmBorder = confirmBorder;
 
@@ -659,10 +730,14 @@ public partial class SoundCardView : ContentView
     {
       Text = "Cancel",
       FontFamily = "OpenSansSemibold",
-      FontSize = isWindows ? 12 : 11,
-      Padding = isWindows ? new Thickness(10, 7) : new Thickness(8, 6),
+      FontSize = isWindows ? 12 : 10.5,
+      Padding = isWindows ? new Thickness(10, 7) : new Thickness(2, 6),
+      MaxLines = 1,
+      LineBreakMode = LineBreakMode.NoWrap,
+      HorizontalTextAlignment = TextAlignment.Center,
       HorizontalOptions = LayoutOptions.Center,
-      VerticalOptions = LayoutOptions.Center
+      VerticalOptions = LayoutOptions.Center,
+      InputTransparent = true
     };
 
     Grid deletePanel = new()
@@ -751,25 +826,16 @@ public partial class SoundCardView : ContentView
     string? pressKeyLight = null,
     string? pressKeyDark = null)
   {
-    PointerHoverBehavior behavior = new()
+    return new PointerHoverBehavior
     {
-      HoverColor = hoverFallback,
-      PressColor = pressFallback,
+      NormalColorLight = GetResourceColor(normalKeyLight),
+      NormalColorDark = GetResourceColor(normalKeyDark),
+      HoverColorLight = hoverKeyLight != null ? GetResourceColor(hoverKeyLight) : hoverFallback,
+      HoverColorDark = hoverKeyDark != null ? GetResourceColor(hoverKeyDark) : hoverFallback,
+      PressColorLight = pressKeyLight != null ? GetResourceColor(pressKeyLight) : pressFallback,
+      PressColorDark = pressKeyDark != null ? GetResourceColor(pressKeyDark) : pressFallback,
       ScaleTarget = scaleTarget
     };
-
-    BindAppThemeColor(behavior, PointerHoverBehavior.NormalColorProperty, normalKeyLight, normalKeyDark);
-    if (hoverKeyLight != null && hoverKeyDark != null)
-    {
-      BindAppThemeColor(behavior, PointerHoverBehavior.HoverColorProperty, hoverKeyLight, hoverKeyDark);
-    }
-
-    if (pressKeyLight != null && pressKeyDark != null)
-    {
-      BindAppThemeColor(behavior, PointerHoverBehavior.PressColorProperty, pressKeyLight, pressKeyDark);
-    }
-
-    return behavior;
   }
 
   private static void BindAppThemeColor(BindableObject target, BindableProperty property, string lightKey, string darkKey)
@@ -807,6 +873,15 @@ public partial class SoundCardView : ContentView
     }
   }
 
+  private void OnFavoriteTapped(object? sender, TappedEventArgs e)
+  {
+    if (BindingContext is SoundItem item)
+    {
+      FavoriteIconLabel.AnimateResponsiveTap(0.84, 1.0);
+      CommandTarget?.ToggleFavoriteCommand.Execute(item);
+    }
+  }
+
   private void OnBindKeyTapped(object? sender, TappedEventArgs e)
   {
     if (BindingContext is SoundItem item)
@@ -838,7 +913,7 @@ public partial class SoundCardView : ContentView
     _inlineRenameEntry.Focus();
   }
 
-  private void OnInlineRenameSave(object? sender, EventArgs e)
+  private async void OnInlineRenameSave(object? sender, EventArgs e)
   {
     if (BindingContext is SoundItem item && _inlineRenameEntry != null)
     {
@@ -847,7 +922,10 @@ public partial class SoundCardView : ContentView
       {
         try
         {
-          CommandTarget?.RenameSound(item, newName);
+          if (CommandTarget != null)
+          {
+            await CommandTarget.RenameSoundAsync(item, newName);
+          }
         }
         catch (Exception ex)
         {
@@ -1012,6 +1090,8 @@ public partial class SoundCardView : ContentView
       return;
     }
 
+    _appliedPlaybackVersion = -1;
+    PlaybackProgressBar.StopPlaybackProgress(DurationLabel);
     if (PlayingDot.IsVisible || PlayingDot.AnimationIsRunning("PlayingPulse"))
     {
       PlayingDot.StopPlayingPulseImmediate();
@@ -1021,7 +1101,17 @@ public partial class SoundCardView : ContentView
     PlayBadge.AbortAnimation("ScaleTo");
     _inlineDeleteConfirmBorder?.AbortAnimation("ColorTo");
     _inlineDeleteConfirmBorder?.AbortAnimation("ScaleTo");
-    CardShell.AnimateCardRemove(() => CommandTarget?.RemoveSound(item));
+    CardShell.AnimateCardRemove(() =>
+    {
+      try
+      {
+        CommandTarget?.RemoveSound(item);
+      }
+      catch (Exception ex)
+      {
+        CommandTarget?.ReportError("Delete Error", ex.Message);
+      }
+    });
   }
 
   private void OnInlineDeleteCancel(object? sender, TappedEventArgs e)

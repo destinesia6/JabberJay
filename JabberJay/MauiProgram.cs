@@ -108,6 +108,15 @@ public static class MauiProgram
         }
       }
     });
+
+    Microsoft.Maui.Handlers.SliderHandler.Mapper.AppendToMapping("AllowSliderDrag", (handler, view) =>
+    {
+      if (handler.PlatformView is Android.Views.View nativeView)
+      {
+        nativeView.Touch -= OnAndroidSliderTouch;
+        nativeView.Touch += OnAndroidSliderTouch;
+      }
+    });
 #endif
 
     builder.Services.AddSingleton<ISettingsStore, BsonSettingsStore>();
@@ -120,6 +129,7 @@ public static class MauiProgram
 #if WINDOWS
     builder.Services.AddSingleton<IKeyboardListener, KeyboardListenerWinUI>();
     builder.Services.AddSingleton<IAudioPlaybackService, WindowsAudioPlaybackService>();
+    builder.Services.AddSingleton<IAudioTrimService, WindowsAudioTrimService>();
     builder.Services.AddSingleton<IBackupFilePicker, WindowsBackupFilePicker>();
     builder.Services.AddSingleton<ISoundImportService, WindowsSoundImportService>();
     builder.Services.AddSingleton<IRemoteControlService, WindowsRemoteControlService>();
@@ -128,6 +138,7 @@ public static class MauiProgram
     AppClosingHandler.HandleAppClosing(builder);
 #elif ANDROID
     builder.Services.AddSingleton<IAudioPlaybackService, AndroidAudioPlaybackService>();
+    builder.Services.AddSingleton<IAudioTrimService, AndroidAudioTrimService>();
     builder.Services.AddSingleton<IBackupFilePicker, AndroidBackupFilePicker>();
     builder.Services.AddSingleton<ISoundImportService, AndroidSoundImportService>();
     builder.Services.AddSingleton<IRemoteControlService, AndroidRemoteControlService>();
@@ -144,4 +155,26 @@ public static class MauiProgram
 
     return builder.Build();
   }
+
+#if ANDROID
+  private static void OnAndroidSliderTouch(object? sender, Android.Views.View.TouchEventArgs e)
+  {
+    if (sender is Android.Views.View view && e.Event != null)
+    {
+      switch (e.Event.ActionMasked)
+      {
+        case Android.Views.MotionEventActions.Down:
+        case Android.Views.MotionEventActions.Move:
+          view.Parent?.RequestDisallowInterceptTouchEvent(true);
+          break;
+        case Android.Views.MotionEventActions.Up:
+        case Android.Views.MotionEventActions.Cancel:
+          view.Parent?.RequestDisallowInterceptTouchEvent(false);
+          break;
+      }
+    }
+
+    e.Handled = false;
+  }
+#endif
 }

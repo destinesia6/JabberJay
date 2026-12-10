@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using JabberJay.Helpers;
 using Windows.System;
 
 namespace JabberJay.Platforms.Windows;
@@ -7,13 +8,15 @@ public class GlobalKeyboardListener : IDisposable
 {
   private const int WH_KEYBOARD_LL = 13;
   private const int WM_KEYDOWN = 0x0100;
+  private const int WM_SYSKEYDOWN = 0x0104;
+  private const uint LLKHF_ALTDOWN = 0x20;
   private IntPtr _hookID = IntPtr.Zero;
   private readonly HookProc _hookProc;
   private GCHandle _hookProcHandle;
-  private readonly Action<VirtualKey> _keyPressHandler;
+  private readonly Action<string> _keyPressHandler;
   private bool _disposed;
 
-  public GlobalKeyboardListener(Action<VirtualKey> keyPressAction)
+  public GlobalKeyboardListener(Action<string> keyPressAction)
   {
     _keyPressHandler = keyPressAction;
     _hookProc = HookCallback;
@@ -33,13 +36,31 @@ public class GlobalKeyboardListener : IDisposable
 
   private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
   {
-    if (!_disposed && nCode >= 0 && wParam == (IntPtr)WM_KEYDOWN)
+    if (!_disposed && nCode >= 0 && (wParam == (IntPtr)WM_KEYDOWN || wParam == (IntPtr)WM_SYSKEYDOWN))
     {
       try
       {
         int vkCode = Marshal.ReadInt32(lParam);
         VirtualKey key = (VirtualKey)vkCode;
-        _keyPressHandler(key);
+        if (!WindowsHotkeyHelper.IsIgnoredKey(key))
+        {
+          uint flags = (uint)Marshal.ReadInt32(lParam, 8);
+          bool altHint = (flags & LLKHF_ALTDOWN) != 0;
+          (bool ctrl, bool alt, bool shift) = WindowsHotkeyHelper.GetHeldModifiers(altHint);
+
+          if (WindowsHotkeyHelper.IsModifierKey(key))
+          {
+            if (!WindowsHotkeyHelper.HasOtherModifierHeld(key, ctrl, alt, shift))
+            {
+              _keyPressHandler(WindowsHotkeyHelper.GetKeyName(key));
+            }
+          }
+          else
+          {
+            string combo = HotkeyHelper.FormatCanonical(ctrl, alt, shift, WindowsHotkeyHelper.GetKeyName(key));
+            _keyPressHandler(combo);
+          }
+        }
       }
       catch
       {

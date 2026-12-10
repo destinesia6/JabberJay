@@ -45,6 +45,7 @@ public static class AppClosingHandler
           if (_appWindow != null)
           {
             _appWindow.Closing += OnAppWindowClosing;
+            _appWindow.Changed += OnAppWindowChanged;
           }
         });
       });
@@ -66,6 +67,14 @@ public static class AppClosingHandler
 #endif
 
     WindowShown?.Invoke(null, EventArgs.Empty);
+  }
+
+  private static void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+  {
+    if (args.DidVisibilityChange && sender.IsVisible)
+    {
+      WindowShown?.Invoke(null, EventArgs.Empty);
+    }
   }
 
   public static void OnAppWindowClosing(object? sender, AppWindowClosingEventArgs args)

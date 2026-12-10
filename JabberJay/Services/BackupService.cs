@@ -64,9 +64,8 @@ public class BackupService : IBackupService
     filePath.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) ||
     filePath.EndsWith(".mpeg", StringComparison.OrdinalIgnoreCase) ||
     filePath.EndsWith(".m4a", StringComparison.OrdinalIgnoreCase) ||
-    filePath.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) ||
     filePath.EndsWith(".aac", StringComparison.OrdinalIgnoreCase) ||
-    filePath.EndsWith(".opus", StringComparison.OrdinalIgnoreCase);
+    filePath.EndsWith(".flac", StringComparison.OrdinalIgnoreCase);
 
   public Task<string?> PickImportFileAsync() => _filePicker.PickOpenZipPathAsync();
 

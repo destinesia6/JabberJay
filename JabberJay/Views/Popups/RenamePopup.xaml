@@ -52,9 +52,12 @@
                         StrokeThickness="0"
                         HeightRequest="42">
                     <Border.Behaviors>
-                        <helpers:PointerHoverBehavior NormalColor="{AppThemeBinding Light={StaticResource GlassSubtleLight}, Dark={StaticResource GlassSubtleDark}}"
-                                                      HoverColor="{AppThemeBinding Light={StaticResource GlassSubtleHoverLight}, Dark={StaticResource GlassSubtleHoverDark}}"
-                                                      PressColor="{AppThemeBinding Light={StaticResource GlassSubtlePressLight}, Dark={StaticResource GlassSubtlePressDark}}" />
+                        <helpers:PointerHoverBehavior NormalColorLight="{StaticResource GlassSubtleLight}"
+                                                      NormalColorDark="{StaticResource GlassSubtleDark}"
+                                                      HoverColorLight="{StaticResource GlassSubtleHoverLight}"
+                                                      HoverColorDark="{StaticResource GlassSubtleHoverDark}"
+                                                      PressColorLight="{StaticResource GlassSubtlePressLight}"
+                                                      PressColorDark="{StaticResource GlassSubtlePressDark}" />
                     </Border.Behaviors>
                     <Border.GestureRecognizers>
                         <TapGestureRecognizer Tapped="CancelButton_Clicked" />

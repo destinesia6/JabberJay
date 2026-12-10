@@ -14,6 +14,7 @@ public interface ISoundImportService
   bool HasLocalDownloader { get; }
   Task<SoundImportResult> ImportFromUrlAsync(
     string url,
+    string? outputDirectory = null,
     IProgress<SoundImportProgress>? progress = null,
     CancellationToken cancellationToken = default);
 }

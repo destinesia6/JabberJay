@@ -1,0 +1,304 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView
+    x:Class="JabberJay.Controls.AudioTrimmerView"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:helpers="clr-namespace:JabberJay.Helpers">
+
+    <Border HorizontalOptions="Fill"
+            VerticalOptions="Center"
+            StrokeThickness="1"
+            StrokeShape="RoundRectangle 14"
+            Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}"
+            BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceDrawerLight}, Dark={StaticResource SurfaceDrawerDark}}">
+        <Grid RowDefinitions="Auto, Auto, Auto, Auto, Auto"
+              RowSpacing="14"
+              Padding="{OnPlatform WinUI='20,18', Android='16,14', Default='20,18'}">
+
+            <!-- Header: Editable Name + Total Duration + Close -->
+            <Grid Grid.Row="0" ColumnDefinitions="*, Auto, Auto" ColumnSpacing="10">
+                <Border Grid.Column="0"
+                        HorizontalOptions="Fill"
+                        MinimumWidthRequest="0"
+                        StrokeShape="RoundRectangle 8"
+                        StrokeThickness="1"
+                        Padding="12,0"
+                        HeightRequest="38"
+                        VerticalOptions="Center"
+                        BackgroundColor="{AppThemeBinding Light={StaticResource SurfaceRecessedLight}, Dark={StaticResource SurfaceRecessedDark}}"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderStrongBrushLight}, Dark={StaticResource BorderStrongBrushDark}}">
+                    <Entry x:Name="SoundNameEntry"
+                           StyleId="GlassEntry"
+                           Placeholder="Sound name"
+                           PlaceholderColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                           TextColor="{AppThemeBinding Light={StaticResource TextPrimaryLight}, Dark={StaticResource TextPrimaryDark}}"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="13.5"
+                           MinimumWidthRequest="0"
+                           MinimumHeightRequest="34"
+                           HorizontalOptions="Fill"
+                           VerticalOptions="Center" />
+                </Border>
+
+                <Label x:Name="TotalDurationLabel"
+                       Grid.Column="1"
+                       Text="0:00.0"
+                       FontFamily="OpenSansSemibold"
+                       FontSize="12"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                       VerticalOptions="Center" />
+
+                <Border Grid.Column="2"
+                        StrokeShape="RoundRectangle 8"
+                        StrokeThickness="0"
+                        WidthRequest="34"
+                        HeightRequest="34"
+                        VerticalOptions="Center">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColorLight="{StaticResource SurfaceControlLight}"
+                                                      NormalColorDark="{StaticResource SurfaceControlDark}"
+                                                      HoverColorLight="{StaticResource SurfaceControlHoverLight}"
+                                                      HoverColorDark="{StaticResource SurfaceControlHoverDark}"
+                                                      PressColorLight="{StaticResource SurfaceControlPressLight}"
+                                                      PressColorDark="{StaticResource SurfaceControlPressDark}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnCancelClicked" />
+                    </Border.GestureRecognizers>
+                    <Label Text="&#x2715;"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="13"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           InputTransparent="True" />
+                </Border>
+            </Grid>
+
+            <!-- Interactive Waveform Timeline -->
+            <Grid Grid.Row="1" HeightRequest="{OnPlatform WinUI='112', Android='96', Default='112'}">
+                <GraphicsView x:Name="WaveformView"
+                              HorizontalOptions="Fill"
+                              VerticalOptions="Fill"
+                              StartInteraction="OnWaveformStart"
+                              DragInteraction="OnWaveformDrag"
+                              EndInteraction="OnWaveformEnd"
+                              CancelInteraction="OnWaveformCancel" />
+                <Label x:Name="LoadingLabel"
+                       Text="Analyzing waveform..."
+                       FontFamily="OpenSansSemibold"
+                       FontSize="12"
+                       TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center"
+                       IsVisible="False"
+                       InputTransparent="True" />
+            </Grid>
+
+            <!-- Fine-Grain Start / End Controls -->
+            <Grid Grid.Row="2" ColumnDefinitions="Auto, *, Auto" ColumnSpacing="8">
+                <!-- Start Nudge -->
+                <HorizontalStackLayout Grid.Column="0" Spacing="5" VerticalOptions="Center">
+                    <Label Text="Start"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="11.5"
+                           TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                           VerticalOptions="Center"
+                           Margin="0,0,2,0" />
+                    <Border StrokeShape="RoundRectangle 6" StrokeThickness="0" WidthRequest="26" HeightRequest="26">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColorLight="{StaticResource SurfaceControlLight}"
+                                                          NormalColorDark="{StaticResource SurfaceControlDark}"
+                                                          HoverColorLight="{StaticResource SurfaceControlHoverLight}"
+                                                          HoverColorDark="{StaticResource SurfaceControlHoverDark}"
+                                                          PressColorLight="{StaticResource SurfaceControlPressLight}"
+                                                          PressColorDark="{StaticResource SurfaceControlPressDark}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnNudgeStartMinus" />
+                        </Border.GestureRecognizers>
+                        <Label Text="-" FontFamily="OpenSansSemibold" FontSize="13" HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True" />
+                    </Border>
+                    <Label x:Name="StartTimeLabel"
+                           Text="0:00.0"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="12.5"
+                           MinimumWidthRequest="44"
+                           HorizontalTextAlignment="Center"
+                           VerticalOptions="Center" />
+                    <Border StrokeShape="RoundRectangle 6" StrokeThickness="0" WidthRequest="26" HeightRequest="26">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColorLight="{StaticResource SurfaceControlLight}"
+                                                          NormalColorDark="{StaticResource SurfaceControlDark}"
+                                                          HoverColorLight="{StaticResource SurfaceControlHoverLight}"
+                                                          HoverColorDark="{StaticResource SurfaceControlHoverDark}"
+                                                          PressColorLight="{StaticResource SurfaceControlPressLight}"
+                                                          PressColorDark="{StaticResource SurfaceControlPressDark}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnNudgeStartPlus" />
+                        </Border.GestureRecognizers>
+                        <Label Text="+" FontFamily="OpenSansSemibold" FontSize="13" HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True" />
+                    </Border>
+                </HorizontalStackLayout>
+
+                <!-- End Nudge -->
+                <HorizontalStackLayout Grid.Column="2" Spacing="5" VerticalOptions="Center">
+                    <Label Text="End"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="11.5"
+                           TextColor="{AppThemeBinding Light={StaticResource TextMutedLight}, Dark={StaticResource TextMutedDark}}"
+                           VerticalOptions="Center"
+                           Margin="0,0,2,0" />
+                    <Border StrokeShape="RoundRectangle 6" StrokeThickness="0" WidthRequest="26" HeightRequest="26">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColorLight="{StaticResource SurfaceControlLight}"
+                                                          NormalColorDark="{StaticResource SurfaceControlDark}"
+                                                          HoverColorLight="{StaticResource SurfaceControlHoverLight}"
+                                                          HoverColorDark="{StaticResource SurfaceControlHoverDark}"
+                                                          PressColorLight="{StaticResource SurfaceControlPressLight}"
+                                                          PressColorDark="{StaticResource SurfaceControlPressDark}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnNudgeEndMinus" />
+                        </Border.GestureRecognizers>
+                        <Label Text="-" FontFamily="OpenSansSemibold" FontSize="13" HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True" />
+                    </Border>
+                    <Label x:Name="EndTimeLabel"
+                           Text="0:00.0"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="12.5"
+                           MinimumWidthRequest="44"
+                           HorizontalTextAlignment="Center"
+                           VerticalOptions="Center" />
+                    <Border StrokeShape="RoundRectangle 6" StrokeThickness="0" WidthRequest="26" HeightRequest="26">
+                        <Border.Behaviors>
+                            <helpers:PointerHoverBehavior NormalColorLight="{StaticResource SurfaceControlLight}"
+                                                          NormalColorDark="{StaticResource SurfaceControlDark}"
+                                                          HoverColorLight="{StaticResource SurfaceControlHoverLight}"
+                                                          HoverColorDark="{StaticResource SurfaceControlHoverDark}"
+                                                          PressColorLight="{StaticResource SurfaceControlPressLight}"
+                                                          PressColorDark="{StaticResource SurfaceControlPressDark}" />
+                        </Border.Behaviors>
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnNudgeEndPlus" />
+                        </Border.GestureRecognizers>
+                        <Label Text="+" FontFamily="OpenSansSemibold" FontSize="13" HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True" />
+                    </Border>
+                </HorizontalStackLayout>
+            </Grid>
+
+            <!-- Preview & Selection Row -->
+            <Grid Grid.Row="3" ColumnDefinitions="Auto, *, Auto" ColumnSpacing="10">
+                <Border x:Name="PreviewButton"
+                        Grid.Column="0"
+                        WidthRequest="116"
+                        StrokeShape="RoundRectangle 9"
+                        StrokeThickness="0"
+                        HeightRequest="36">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior x:Name="PreviewHoverBehavior"
+                                                      NormalColorLight="{StaticResource PreviewPlayColorLight}"
+                                                      NormalColorDark="{StaticResource PreviewPlayColorDark}"
+                                                      HoverColorLight="{StaticResource PreviewPlayHoverColorLight}"
+                                                      HoverColorDark="{StaticResource PreviewPlayHoverColorDark}"
+                                                      PressColorLight="{StaticResource PreviewPlayPressColorLight}"
+                                                      PressColorDark="{StaticResource PreviewPlayPressColorDark}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnPreviewClicked" />
+                    </Border.GestureRecognizers>
+                    <Label x:Name="PreviewButtonLabel"
+                           Text="&#x25B6;  Preview"
+                           TextColor="White"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="13"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           InputTransparent="True" />
+                </Border>
+
+                <Label x:Name="ClipDurationLabel"
+                       Grid.Column="1"
+                       Text="Clip: 0:00.0"
+                       FontFamily="OpenSansSemibold"
+                       FontSize="12"
+                       TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                       HorizontalOptions="Center"
+                       VerticalOptions="Center" />
+
+                <Border Grid.Column="2"
+                        StrokeShape="RoundRectangle 8"
+                        StrokeThickness="0"
+                        HeightRequest="34">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColorLight="{StaticResource SurfaceControlLight}"
+                                                      NormalColorDark="{StaticResource SurfaceControlDark}"
+                                                      HoverColorLight="{StaticResource SurfaceControlHoverLight}"
+                                                      HoverColorDark="{StaticResource SurfaceControlHoverDark}"
+                                                      PressColorLight="{StaticResource SurfaceControlPressLight}"
+                                                      PressColorDark="{StaticResource SurfaceControlPressDark}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnResetClicked" />
+                    </Border.GestureRecognizers>
+                    <Label Text="Reset"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="12"
+                           TextColor="{AppThemeBinding Light={StaticResource TextSecondaryLight}, Dark={StaticResource TextSecondaryDark}}"
+                           Padding="12,0"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           InputTransparent="True" />
+                </Border>
+            </Grid>
+
+            <!-- Action Footer -->
+            <Grid Grid.Row="4" ColumnDefinitions="*, *" ColumnSpacing="10">
+                <Border Grid.Column="0"
+                        StrokeShape="RoundRectangle 10"
+                        StrokeThickness="1"
+                        Stroke="{AppThemeBinding Light={StaticResource BorderSubtleBrushLight}, Dark={StaticResource BorderSubtleBrushDark}}"
+                        HeightRequest="42">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColorLight="{StaticResource SurfaceControlLight}"
+                                                      NormalColorDark="{StaticResource SurfaceControlDark}"
+                                                      HoverColorLight="{StaticResource SurfaceControlHoverLight}"
+                                                      HoverColorDark="{StaticResource SurfaceControlHoverDark}"
+                                                      PressColorLight="{StaticResource SurfaceControlPressLight}"
+                                                      PressColorDark="{StaticResource SurfaceControlPressDark}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnCancelClicked" />
+                    </Border.GestureRecognizers>
+                    <Label Text="Cancel"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="13.5"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           InputTransparent="True" />
+                </Border>
+
+                <Border Grid.Column="1"
+                        StrokeShape="RoundRectangle 10"
+                        StrokeThickness="0"
+                        HeightRequest="42">
+                    <Border.Behaviors>
+                        <helpers:PointerHoverBehavior NormalColor="{StaticResource AccentButtonColor}"
+                                                      HoverColor="{StaticResource AccentButtonHoverColor}"
+                                                      PressColor="{StaticResource AccentButtonPressColor}" />
+                    </Border.Behaviors>
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnAddSoundClicked" />
+                    </Border.GestureRecognizers>
+                    <Label Text="Add Sound"
+                           TextColor="White"
+                           FontFamily="OpenSansSemibold"
+                           FontSize="13.5"
+                           HorizontalOptions="Center"
+                           VerticalOptions="Center"
+                           InputTransparent="True" />
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</ContentView>

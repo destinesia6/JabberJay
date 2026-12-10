@@ -7,9 +7,42 @@ namespace JabberJay.Platforms.Windows;
 public class WindowsAudioPlaybackService : IAudioPlaybackService, IDisposable
 {
   private readonly object _lock = new();
-  private readonly List<WaveOutEvent> _playingSounds = [];
+  private readonly List<(string FilePath, WaveOutEvent Device, AudioFileReader Reader, int BaseVolume, TaskCompletionSource DisposedTcs)> _playingSounds = [];
+  private volatile int _masterVolume = 100;
 
   public int SelectedDeviceNumber { get; set; } = -1;
+
+  public int MasterVolume
+  {
+    get => _masterVolume;
+    set
+    {
+      int clamped = Math.Clamp(value, 0, 100);
+      if (_masterVolume == clamped)
+      {
+        return;
+      }
+
+      _masterVolume = clamped;
+      float masterFactor = clamped / 100f;
+      List<(AudioFileReader Reader, int BaseVolume)> snapshot;
+      lock (_lock)
+      {
+        snapshot = _playingSounds.Select(x => (x.Reader, x.BaseVolume)).ToList();
+      }
+
+      foreach ((AudioFileReader reader, int baseVolume) in snapshot)
+      {
+        try
+        {
+          reader.Volume = Math.Clamp((baseVolume / 100f) * masterFactor, 0f, 1f);
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+      }
+    }
+  }
 
   public IReadOnlyList<AudioOutputDevice> GetOutputDevices()
   {
@@ -34,7 +67,7 @@ public class WindowsAudioPlaybackService : IAudioPlaybackService, IDisposable
     return voicemeeter ?? devices.FirstOrDefault();
   }
 
-  public Task PlayAsync(string filePath, int volume, Action? onStarted = null, Action? onEnded = null, Action<string>? onError = null)
+  public Task PlayAsync(string filePath, int volume, Action<TimeSpan>? onStarted = null, Action? onEnded = null, Action<string>? onError = null)
   {
     return Task.Run(async () =>
     {
@@ -59,29 +92,36 @@ public class WindowsAudioPlaybackService : IAudioPlaybackService, IDisposable
       WaveOutEvent? outputDevice = null;
       AudioFileReader? audioFileReader = null;
       EventHandler<StoppedEventArgs>? onStopped = null;
+      (string FilePath, WaveOutEvent Device, AudioFileReader Reader, int BaseVolume, TaskCompletionSource DisposedTcs) entry = default;
+      TaskCompletionSource disposedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
       bool addedToPlaying = false;
 
       try
       {
+        int clampedBase = Math.Clamp(volume, 0, 100);
+        float effectiveVolume = Math.Clamp((clampedBase / 100f) * (_masterVolume / 100f), 0f, 1f);
+
         outputDevice = new WaveOutEvent { DeviceNumber = deviceNumber };
         audioFileReader = new AudioFileReader(filePath)
         {
-          Volume = volume / 100f
+          Volume = effectiveVolume
         };
+        TimeSpan duration = audioFileReader.TotalTime > TimeSpan.Zero ? audioFileReader.TotalTime : TimeSpan.Zero;
         outputDevice.Init(audioFileReader);
 
         TaskCompletionSource<StoppedEventArgs?> stoppedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         onStopped = (_, args) => stoppedTcs.TrySetResult(args);
         outputDevice.PlaybackStopped += onStopped;
 
+        entry = (NormalizePath(filePath), outputDevice, audioFileReader, clampedBase, disposedTcs);
         lock (_lock)
         {
-          _playingSounds.Add(outputDevice);
+          _playingSounds.Add(entry);
           addedToPlaying = true;
         }
 
         outputDevice.Play();
-        onStarted?.Invoke();
+        onStarted?.Invoke(duration);
 
         if (outputDevice.PlaybackState == PlaybackState.Stopped)
         {
@@ -106,7 +146,7 @@ public class WindowsAudioPlaybackService : IAudioPlaybackService, IDisposable
           {
             lock (_lock)
             {
-              _playingSounds.Remove(outputDevice);
+              _playingSounds.Remove(entry);
             }
           }
 
@@ -127,9 +167,55 @@ public class WindowsAudioPlaybackService : IAudioPlaybackService, IDisposable
         }
 
         audioFileReader?.Dispose();
+        disposedTcs.TrySetResult();
         onEnded?.Invoke();
       }
     });
+  }
+
+  public async Task StopFileAsync(string filePath)
+  {
+    string target = NormalizePath(filePath);
+    List<(WaveOutEvent Device, TaskCompletionSource DisposedTcs)> matched;
+    lock (_lock)
+    {
+      matched = _playingSounds
+        .Where(x => string.Equals(x.FilePath, target, StringComparison.OrdinalIgnoreCase))
+        .Select(x => (x.Device, x.DisposedTcs))
+        .ToList();
+    }
+
+    if (matched.Count == 0)
+    {
+      return;
+    }
+
+    foreach ((WaveOutEvent device, _) in matched)
+    {
+      try
+      {
+        device.Stop();
+      }
+      catch (ObjectDisposedException)
+      {
+      }
+    }
+
+    await Task.WhenAny(
+      Task.WhenAll(matched.Select(x => x.DisposedTcs.Task)),
+      Task.Delay(1500)).ConfigureAwait(false);
+  }
+
+  private static string NormalizePath(string path)
+  {
+    try
+    {
+      return Path.GetFullPath(path);
+    }
+    catch
+    {
+      return path;
+    }
   }
 
   public void StopAll()
@@ -137,7 +223,7 @@ public class WindowsAudioPlaybackService : IAudioPlaybackService, IDisposable
     List<WaveOutEvent> snapshot;
     lock (_lock)
     {
-      snapshot = [.. _playingSounds];
+      snapshot = _playingSounds.Select(x => x.Device).ToList();
     }
 
     foreach (WaveOutEvent sound in snapshot)

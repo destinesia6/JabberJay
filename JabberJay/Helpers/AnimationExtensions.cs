@@ -12,6 +12,7 @@ public static class AnimationExtensions
   private const string ScrimAnimationName = "ScrimToggle";
   private const string ToastAnimationName = "ToastToggle";
   private const string RemoveAnimationName = "CardRemove";
+  private const string PlaybackProgressAnimationName = "PlaybackProgress";
 
   private static bool CanAnimate(VisualElement? element) =>
     element is { Handler: not null, Window: not null };
@@ -522,5 +523,88 @@ public static class AnimationExtensions
       });
 
     return tcs.Task;
+  }
+
+  internal static void StartPlaybackProgress(this BoxView progressBar, Label durationLabel, TimeSpan duration, long startTicks)
+  {
+    SafeAbortAnimation(progressBar, PlaybackProgressAnimationName);
+
+    if (duration <= TimeSpan.Zero || startTicks <= 0)
+    {
+      StopPlaybackProgress(progressBar, durationLabel);
+      return;
+    }
+
+    double totalMs = duration.TotalMilliseconds;
+    double elapsedMs = Math.Max(0.0, Environment.TickCount64 - startTicks);
+    double remainingMs = totalMs - elapsedMs;
+
+    if (remainingMs <= 30.0)
+    {
+      progressBar.AnchorX = 0;
+      progressBar.ScaleX = 1.0;
+      progressBar.IsVisible = true;
+      durationLabel.Text = "0:00";
+      durationLabel.IsVisible = true;
+      return;
+    }
+
+    double startFraction = Math.Clamp(elapsedMs / totalMs, 0.0, 1.0);
+    progressBar.AnchorX = 0;
+    progressBar.ScaleX = startFraction;
+    progressBar.IsVisible = true;
+
+    int lastShownSeconds = Math.Max(0, (int)Math.Ceiling(remainingMs / 1000.0));
+    durationLabel.Text = FormatDuration(lastShownSeconds);
+    durationLabel.IsVisible = true;
+
+    if (!CanAnimate(progressBar))
+    {
+      return;
+    }
+
+    uint durationLength = (uint)Math.Clamp(Math.Ceiling(remainingMs), 16.0, uint.MaxValue);
+    new Animation(t =>
+    {
+      double fraction = startFraction + (1.0 - startFraction) * t;
+      progressBar.ScaleX = Math.Clamp(fraction, 0.0, 1.0);
+
+      int remainingSeconds = Math.Max(0, (int)Math.Ceiling((remainingMs * (1.0 - t)) / 1000.0));
+      if (remainingSeconds != lastShownSeconds)
+      {
+        lastShownSeconds = remainingSeconds;
+        durationLabel.Text = FormatDuration(remainingSeconds);
+      }
+    }).Commit(progressBar, PlaybackProgressAnimationName, rate: 50, length: durationLength, easing: Easing.Linear);
+  }
+
+  internal static void StopPlaybackProgress(this BoxView progressBar, Label durationLabel)
+  {
+    if (!progressBar.IsVisible &&
+        !durationLabel.IsVisible &&
+        progressBar.ScaleX == 0 &&
+        !progressBar.AnimationIsRunning(PlaybackProgressAnimationName))
+    {
+      return;
+    }
+
+    SafeAbortAnimation(progressBar, PlaybackProgressAnimationName);
+    progressBar.IsVisible = false;
+    progressBar.ScaleX = 0;
+    durationLabel.IsVisible = false;
+    durationLabel.Text = string.Empty;
+  }
+
+  private static string FormatDuration(int totalSeconds)
+  {
+    if (totalSeconds < 0)
+    {
+      totalSeconds = 0;
+    }
+
+    int hours = totalSeconds / 3600;
+    int minutes = (totalSeconds % 3600) / 60;
+    int seconds = totalSeconds % 60;
+    return hours > 0 ? $"{hours}:{minutes:D2}:{seconds:D2}" : $"{minutes}:{seconds:D2}";
   }
 }
